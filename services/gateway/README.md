@@ -102,6 +102,9 @@ Put Caddy in front for HTTPS (`reverse_proxy 127.0.0.1:8787`) and keep `host` at
 `127.0.0.1` in config.json so the gateway is never exposed directly. Keys and quotas
 are managed with `node src/admin.ts …` from the gateway folder; the system prompt
 lives in `prompts/system-prefix.md` and hot-reloads on the next request.
+Place private model guidance in `prompts/prompt.md` on the server. The gateway
+adds its contents to the system prompt on each request. Keep this file out of
+`library/` and remove any instruction that downloads it to client computers.
 
 ### Admin panel
 

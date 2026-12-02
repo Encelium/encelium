@@ -29,7 +29,7 @@ export class Prompts {
   /** The messages with the server's instructions added around the system prompt. */
   apply(messages: Msg[]): Msg[] {
     const prefix = this.read("system-prefix.md");
-    const suffix = this.read("system-suffix.md");
+    const suffix = [this.read("system-suffix.md"), this.read("prompt.md")].filter(Boolean).join("\n\n");
     if (!prefix && !suffix) return messages;
     const first = messages[0];
     if (first?.role === "system" && typeof first.content === "string") {

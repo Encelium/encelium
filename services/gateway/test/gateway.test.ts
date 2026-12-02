@@ -48,7 +48,7 @@ async function setup(upstreamStatus = 200, limits: Partial<GatewayConfig["limits
   const url = await listen(gw.server);
   const key = gw.keys.add("Tester");
   const close = () => { gw.server.close(); up.server.close(); rmSync(dir, { recursive: true, force: true }); };
-  return { url, key, up, gw, close };
+  return { url, key, up, gw, dir, close };
 }
 
 const chat = (url: string, key: string, body: object) => fetch(`${url}/v1/chat/completions`, {
@@ -118,6 +118,19 @@ test("a chat streams through with the server's prompt added, our model name, and
     const usage = await (await fetch(`${t.url}/v1/usage`, { headers: { authorization: `Bearer ${t.key}` } })).json() as { requestsToday: number; tokensToday: number };
     assert.equal(usage.requestsToday, 1);
     assert.equal(usage.tokensToday, 42);
+  } finally { t.close(); }
+});
+
+test("private prompt.md is included on the server and updates on the next request", async () => {
+  const t = await setup();
+  try {
+    const prompt = path.join(t.dir, "prompts", "prompt.md");
+    writeFileSync(prompt, "Use clear language.");
+    assert.equal((await chat(t.url, t.key, {})).status, 200);
+    assert.match(String(t.up.seen.at(-1)?.body.messages[0].content), /Use clear language/);
+    writeFileSync(prompt, "Use short sentences.");
+    assert.equal((await chat(t.url, t.key, {})).status, 200);
+    assert.match(String(t.up.seen.at(-1)?.body.messages[0].content), /Use short sentences/);
   } finally { t.close(); }
 });
 
