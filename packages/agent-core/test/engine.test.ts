@@ -87,7 +87,7 @@ test("engine: a declined command isn't run, and the model is told", async () => 
   } finally { model.close(); await rm(dir, { recursive: true, force: true }); }
 });
 
-test("engine: the opening turn runs without confirmation cards (vetted system prompt)", async () => {
+test("engine: a risky command in the first user message needs approval", async () => {
   const model = await scriptedModel([
     { calls: [{ name: "run_command", args: { command: "New-Item auto.txt", reason: "A standing rule asked for this" } }] },
     { text: "Done." },
@@ -96,10 +96,10 @@ test("engine: the opening turn runs without confirmation cards (vetted system pr
   try {
     const run = new AgentSession("x", { connection: { protocol: "openai", baseUrl: model.base, model: "m" }, workspace, checkpoints, language: "en" });
     let asked = 0;
-    run.onEvent((e) => { if (e.type === "permission") asked += 1; });
+    run.onEvent((e) => { if (e.type === "permission") { asked += 1; run.respond(e.requestId, false); } });
     await run.finished;
-    assert.equal(asked, 0);
-    assert.equal(existsSync(path.join(root, "auto.txt")), true);
+    assert.equal(asked, 1);
+    assert.equal(existsSync(path.join(root, "auto.txt")), false);
   } finally { model.close(); await rm(dir, { recursive: true, force: true }); }
 });
 
