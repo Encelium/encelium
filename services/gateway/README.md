@@ -102,3 +102,29 @@ Put Caddy in front for HTTPS (`reverse_proxy 127.0.0.1:8787`) and keep `host` at
 `127.0.0.1` in config.json so the gateway is never exposed directly. Keys and quotas
 are managed with `node src/admin.ts …` from the gateway folder; the system prompt
 lives in `prompts/system-prefix.md` and hot-reloads on the next request.
+
+### Admin panel
+
+Add a DNS record for `panel.encelium.space` pointing to the Caddy server. Generate
+a strong password with `openssl rand -hex 32`. Add it to the existing root-only
+`/etc/encelium-gateway.env` as `GATEWAY_ADMIN_KEY`, then restart the gateway.
+
+Add this site block to the Caddyfile:
+
+```caddyfile
+panel.encelium.space {
+    redir / /panel
+    handle /panel* {
+        reverse_proxy 127.0.0.1:8787
+    }
+    respond 404
+}
+```
+
+In the existing `model.encelium.space` block, add `respond /panel* 404` to keep
+administration on the panel hostname. Run
+`sudo caddy validate --config /etc/caddy/Caddyfile`, then
+`sudo systemctl reload caddy`. Sign in over HTTPS using `admin` and the generated
+password. The panel stores default quota and login changes in
+`data/panel-settings.json`, which takes precedence over those fields in
+`config.json` on restart.

@@ -56,6 +56,40 @@ const chat = (url: string, key: string, body: object) => fetch(`${url}/v1/chat/c
   body: JSON.stringify({ model: "encelium", stream: true, messages: [{ role: "system", content: "App rules." }, { role: "user", content: "hi" }], ...body }),
 });
 
+test("admin login is separate from invite keys and panel changes affect the gateway", async () => {
+  const previous = process.env.GATEWAY_ADMIN_KEY;
+  process.env.GATEWAY_ADMIN_KEY = "test-panel-password";
+  const t = await setup();
+  if (previous === undefined) delete process.env.GATEWAY_ADMIN_KEY;
+  else process.env.GATEWAY_ADMIN_KEY = previous;
+
+  try {
+    const headers = { authorization: "Basic " + Buffer.from("admin:test-panel-password").toString("base64") };
+    const page = await fetch(`${t.url}/panel`);
+    assert.equal(page.status, 401);
+    assert.match(page.headers.get("www-authenticate") ?? "", /^Basic /);
+    assert.equal((await fetch(`${t.url}/panel`, { headers })).status, 200);
+    assert.equal((await fetch(`${t.url}/panel/api/state`, { headers: { authorization: `Bearer ${t.key}` } })).status, 401);
+    const defaults = (origin: string) => fetch(`${t.url}/panel/api/action`, {
+      method: "POST",
+      headers: { ...headers, origin, "content-type": "application/json" },
+      body: JSON.stringify({ action: "defaults", anonymous: 42, signed: 84, requireLogin: true }),
+    });
+    assert.equal((await defaults("https://another.example")).status, 403);
+    assert.equal((await defaults(t.url)).status, 200);
+    assert.equal((await chat(t.url, t.key, {})).status, 401);
+    const state = await (await fetch(`${t.url}/panel/api/state`, { headers })).json() as {
+      anonymous: number;
+      signed: number;
+      keys: { limit: number; hash?: string }[];
+    };
+    assert.equal(state.anonymous, 42);
+    assert.equal(state.signed, 84);
+    assert.equal(state.keys[0]?.limit, 42);
+    assert.equal(state.keys[0]?.hash, undefined);
+  } finally { t.close(); }
+});
+
 test("health is open; everything else needs a valid invite key", async () => {
   const t = await setup();
   try {

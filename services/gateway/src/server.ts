@@ -11,6 +11,7 @@ import type { GatewayConfig } from "./config.ts";
 import { KeyStore, type InviteKey } from "./keys.ts";
 import { Limiter } from "./limits.ts";
 import { Prompts } from "./prompts.ts";
+import { authorizePanel, createPanel } from "./panel.ts";
 
 type Json = Record<string, unknown>;
 
@@ -44,12 +45,14 @@ export function createGateway(config: GatewayConfig) {
   const keys = new KeyStore(config.keysFile);
   const limiter = new Limiter(config.usageFile);
   const prompts = new Prompts(config.promptsDir);
-  const signedIn = (k: InviteKey) => k.tier === "signedIn";
-  const tierOf = (k: InviteKey) => (signedIn(k) ? config.tiers.signedIn : config.tiers.anonymous);
+  const signedIn = (k: Omit<InviteKey, "hash">) => k.tier === "signedIn";
+  const tierOf = (k: Omit<InviteKey, "hash">) => (signedIn(k) ? config.tiers.signedIn : config.tiers.anonymous);
   const perMinute = (k: InviteKey) => k.perMinute ?? tierOf(k).perMinute;
-  const perDay = (k: InviteKey) => k.perDay ?? tierOf(k).perDay;
+  const perDay = (k: Omit<InviteKey, "hash">) => k.perDay ?? tierOf(k).perDay;
   /** The sign-in bonus the app shows at the quota wall (null when already signed in). */
   const offer = (k: InviteKey) => (signedIn(k) ? null : { signIn: true, perDay: config.tiers.signedIn.perDay, via: ["google", "email"] });
+  const adminKey = process.env.GATEWAY_ADMIN_KEY ?? "";
+  const panel = createPanel(config, keys, (name) => limiter.usage(name, Infinity).requestsToday, perDay);
 
   async function chat(req: IncomingMessage, res: ServerResponse, key: InviteKey) {
     const started = Date.now();
@@ -170,6 +173,31 @@ export function createGateway(config: GatewayConfig) {
         if (data === null) return sendError(res, 404, "not_found", "There's nothing here.");
         res.writeHead(200, { "content-type": safe.endsWith(".html") ? "text/html; charset=utf-8" : safe.endsWith(".json") ? "application/json" : "text/plain; charset=utf-8", "content-length": String(data.length), "access-control-allow-origin": "*" });
         return res.end(data);
+      }
+
+      if (["/panel", "/panel/api/state", "/panel/api/action"].includes(url.pathname)) {
+        if (!authorizePanel(req, res, adminKey)) return;
+        let body: Json = {};
+        if (req.method === "POST" && url.pathname === "/panel/api/action") {
+          const origin = req.headers.origin;
+          const host = req.headers.host;
+          if (origin && origin !== `https://${host}` && origin !== `http://${host}`) {
+            return sendError(res, 403, "invalid_origin", "Use the panel to make this change.");
+          }
+          if (req.headers["content-type"]?.split(";")[0] !== "application/json") {
+            return sendError(res, 415, "invalid_request", "Send a JSON request.");
+          }
+          const raw = await readBody(req, 16_384);
+          if (raw === null) return sendError(res, 413, "request_too_large", "The request is too large.");
+          try {
+            const decoded = JSON.parse(raw);
+            if (!decoded || typeof decoded !== "object" || Array.isArray(decoded)) throw new Error();
+            body = decoded;
+          } catch {
+            return sendError(res, 400, "invalid_request", "Send a JSON object.");
+          }
+        }
+        return panel(req, res, url.pathname, body);
       }
 
       // Everything else needs an invite key.
