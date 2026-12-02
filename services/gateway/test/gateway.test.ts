@@ -134,6 +134,32 @@ test("private prompt.md is included on the server and updates on the next reques
   } finally { t.close(); }
 });
 
+test("prompt packs are selected by trusted role, request, and history", async () => {
+  const t = await setup();
+  try {
+    const promptDir = path.join(t.dir, "prompts");
+    mkdirSync(path.join(promptDir, "packs"));
+    writeFileSync(path.join(promptDir, "packs", "editor.md"), "Editor guidance.");
+    writeFileSync(path.join(promptDir, "packs", "returning.md"), "Returning user guidance.");
+    writeFileSync(path.join(promptDir, "pack-rules.json"), JSON.stringify([
+      { file: "editor.md", role: "editor", contains: "website" },
+      { file: "returning.md", historyContains: "bakery" },
+    ]));
+    t.gw.keys.set("Tester", { role: "editor" });
+    const select = (request: string, history: string[]) => fetch(`${t.url}/v1/prompt-packs`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${t.key}`, "content-type": "application/json" },
+      body: JSON.stringify({ request, history }),
+    });
+    const selected = await select("Improve my website", ["Create a bakery site"]);
+    assert.equal(selected.status, 200);
+    assert.deepEqual(((await selected.json()) as { guidance: string }).guidance, "Editor guidance.\n\nReturning user guidance.");
+    assert.equal(((await (await select("Say hello", [])).json()) as { guidance: string }).guidance, "");
+    assert.equal((await fetch(`${t.url}/v1/prompt-packs`, { method: "POST" })).status, 401);
+    assert.equal((await fetch(`${t.url}/library/editor.md`)).status, 404);
+  } finally { t.close(); }
+});
+
 test("limits: too many requests in a minute get 429 with Retry-After", async () => {
   const t = await setup(200, { perMinute: 2 });
   try {

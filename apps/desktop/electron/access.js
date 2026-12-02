@@ -35,6 +35,20 @@ export function enceliumConnection() {
   return { protocol: "openai", baseUrl: url, apiKey: code, model: state.model || "encelium", usageInStream: true };
 }
 
+/** Fetch request-specific guidance directly into the agent's memory. */
+export async function promptPacks(connection, request, history) {
+  const res = await fetch(`${connection.baseUrl}/prompt-packs`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${connection.apiKey}`, "content-type": "application/json" },
+    body: JSON.stringify({ request, history }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (res.status === 404) return "";
+  if (!res.ok) throw new Error("The Encelium prompt service is unavailable.");
+  const data = await res.json();
+  return typeof data.guidance === "string" ? data.guidance : "";
+}
+
 export async function initAccess() {
   try { state = JSON.parse(await readFile(file(), "utf8")); } catch { state = {}; }
 

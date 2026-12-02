@@ -4,7 +4,7 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { AgentSession, splitNextLine, suggestFolderName, suggestNext, toFolderName } from "@encelium/agent-core";
 import { currentConnection } from "./models.js";
-import { enceliumConnection } from "./access.js";
+import { enceliumConnection, promptPacks } from "./access.js";
 import { getTask, hasTask, recorder, saveIndexSoon, saveMessages, setTaskStopper } from "./tasks.js";
 import { gitSave, gitStart, gitStatus } from "./status.js";
 import { prepareAttachments } from "./attachments.js";
@@ -120,7 +120,16 @@ ${prepared}` : [{ type: "text", text: note }, ...prepared];
     }
 
     const allowed = await allowedFor(task);
-    const session = new AgentSession(ask, { connection: conn, workspace: task.workspace, checkpoints: task.checkpoints, language: lang, history, preApproved: (tool) => allowed.has(tool), check: check !== false, detail: detail === "short" ? "short" : "full" });
+    let guidance = "";
+    if (!currentConnection()) {
+      try {
+        guidance = await promptPacks(conn, text, history.filter((m) => m.role === "user").map((m) => typeof m.content === "string" ? m.content : "").slice(-10));
+      } catch {
+        setTimeout(() => send({ type: "error", message: lang === "ar" ? "تعذّر تحميل تعليمات المهمة. حاول مرة أخرى." : "Task guidance could not be loaded. Try again." }), 0);
+        return { runId, folder: task.meta.folder };
+      }
+    }
+    const session = new AgentSession(ask, { connection: conn, workspace: task.workspace, checkpoints: task.checkpoints, language: lang, history, guidance, preApproved: (tool) => allowed.has(tool), check: check !== false, detail: detail === "short" ? "short" : "full" });
     /** requestId → tool, so "Allow for this task" knows what to remember. */
     const asked = new Map();
     session.onEvent((e) => { if (e.type === "permission" && e.tool) asked.set(e.requestId, e.tool); });

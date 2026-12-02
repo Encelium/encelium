@@ -204,6 +204,17 @@ export function createGateway(config: GatewayConfig) {
       const key = keys.find(bearer(req));
       if (!key) return sendError(res, 401, "invalid_api_key", "This invite key isn't valid.");
 
+      if (req.method === "POST" && url.pathname === "/v1/prompt-packs") {
+        const raw = await readBody(req, config.limits.maxBodyBytes);
+        if (raw === null) return sendError(res, 413, "request_too_large", "The request is too large.");
+        let input: Json;
+        try { input = JSON.parse(raw); } catch { return sendError(res, 400, "invalid_request", "Send a JSON request."); }
+        const request = typeof input.request === "string" ? input.request : "";
+        const history = Array.isArray(input.history) ? input.history.filter((v): v is string => typeof v === "string") : [];
+        const guidance = prompts.selectPacks(key.role ?? "", request, history);
+        return sendJson(res, 200, { guidance });
+      }
+
       if (req.method === "GET" && url.pathname === "/v1/models") return sendJson(res, 200, { object: "list", data: config.models.map((m) => ({ id: m.id, object: "model", owned_by: "encelus" })) });
       if (req.method === "GET" && url.pathname === "/v1/usage")
         return sendJson(res, 200, { ...limiter.usage(key.name, perDay(key)), tier: signedIn(key) ? "signedIn" : "anonymous", offer: offer(key) });

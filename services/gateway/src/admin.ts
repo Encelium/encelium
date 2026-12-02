@@ -31,6 +31,7 @@ switch (command) {
       ...(num(flags.get("per-day")) !== undefined ? { perDay: num(flags.get("per-day")) } : {}),
       ...(num(process.argv[4]) !== undefined && !process.argv[4]!.startsWith("--") && !flags.has("per-day") ? { perDay: Number(process.argv[4]) } : {}),
       ...(flags.get("email") && flags.get("email") !== true ? { email: String(flags.get("email")) } : {}),
+      ...(typeof flags.get("role") === "string" ? { role: String(flags.get("role")) } : {}),
       ...(flags.has("signed-in") ? { tier: "signedIn" as const } : {}),
       ...(onOff(flags.get("require-login")) !== undefined ? { requireLogin: onOff(flags.get("require-login")) } : {}),
     });
@@ -43,6 +44,7 @@ switch (command) {
       ...(onOff(flags.get("signed-in")) !== undefined ? { tier: onOff(flags.get("signed-in")) ? ("signedIn" as const) : ("anonymous" as const) } : {}),
       ...(onOff(flags.get("require-login")) !== undefined ? { requireLogin: onOff(flags.get("require-login")) } : {}),
       ...(flags.get("email") && flags.get("email") !== true ? { email: String(flags.get("email")) } : {}),
+      ...(typeof flags.get("role") === "string" ? { role: String(flags.get("role")) } : {}),
       ...(num(flags.get("per-day")) !== undefined ? { perDay: num(flags.get("per-day")) } : {}),
       ...(num(flags.get("per-minute")) !== undefined ? { perMinute: num(flags.get("per-minute")) } : {}),
     };

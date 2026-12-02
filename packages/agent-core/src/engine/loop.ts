@@ -15,6 +15,8 @@ export interface SessionOptions {
   check?: boolean;
   /** How much to explain (default "full"). */
   detail?: "full" | "short";
+  /** Prompt packs selected for this request by the Encelium gateway. Held in memory. */
+  guidance?: string;
   connection: ModelConnection;
   workspace: Workspace;
   checkpoints: Checkpoints;
@@ -147,7 +149,7 @@ export class AgentSession implements AgentRun {
     const { connection, workspace, checkpoints, language } = this.opts;
     const s = S[language];
     const signal = this.controller.signal;
-    const system = systemPrompt(language, workspace.root, this.opts.check !== false, this.opts.detail === "short" ? "short" : "full");
+    const system = [systemPrompt(language, workspace.root, this.opts.check !== false, this.opts.detail === "short" ? "short" : "full"), this.opts.guidance].filter(Boolean).join("\n\n");
     const maxTurns = this.opts.maxTurns ?? 40;
 
     try {
