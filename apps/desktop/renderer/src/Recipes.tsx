@@ -119,6 +119,13 @@ function RecipeForm({ t, recipe, language, initialFolder, onBack, onStart, onNot
   const [values, setValues] = useState<Record<string, string>>({});
   const [folder, setFolder] = useState(initialFolder ?? null);
   const [showRequest, setShowRequest] = useState(false);
+  const [preview, setPreview] = useState<Awaited<ReturnType<NonNullable<typeof bridge.tasks>["previewBulk"]>> | null>(null);
+  const [excluded, setExcluded] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const tasks = bridge.tasks;
+  const bulk = !!tasks?.previewBulk && ["sort-by-type", "photos-by-date"].includes(recipe.id);
+  const ar = language === "ar";
+  const selected = preview?.rows.filter((row) => !row.conflict && !excluded.includes(row.from)).map((row) => row.from) ?? [];
   // "A website for my business: Sweet Crumb", folder "sweet-crumb-business-site" (English letters
   // only; if nothing English is left, e.g. an Arabic name, the model names the folder instead).
   const firstValue = r.fields.length ? (values[r.fields[0]!.key] ?? "").trim() : "";
@@ -135,12 +142,31 @@ function RecipeForm({ t, recipe, language, initialFolder, onBack, onStart, onNot
   const chooseFolder = async () => {
     if (!bridge.tasks) return;
     const result = await bridge.tasks.chooseFolder();
-    if (result.ok) setFolder({ path: result.path, name: result.name });
+    if (result.ok) { setFolder({ path: result.path, name: result.name }); setPreview(null); }
     else if (result.reason === "too-broad") onNotice(t.folderTooBroad);
   };
 
   return (
-    <form className={s.form} onSubmit={(e) => { e.preventDefault(); if (!missing) onStart(prompt, folder?.path, meta); }}>
+    <form className={s.form} onSubmit={async (e) => {
+      e.preventDefault();
+      if (missing || busy) return;
+      if (!bulk || !folder || !tasks) { onStart(prompt, folder?.path, meta); return; }
+      setBusy(true);
+      try {
+        if (preview) {
+          if (!selected.length) return;
+          const result = await tasks.applyBulk({ token: preview.token, selected });
+          onNotice(ar ? `نُقل ${result.moved}، وتُخطّي ${result.skipped.length}.` : `Moved ${result.moved}. Skipped ${result.skipped.length}.`);
+          setPreview(null);
+        } else {
+          setPreview(await tasks.previewBulk({ folder: folder.path, recipe: recipe.id, label: values.label }));
+          setExcluded([]);
+        }
+      } catch {
+        setPreview(null);
+        onNotice(ar ? "تعذّر إكمال العملية." : "Couldn’t complete the operation. Try again.");
+      } finally { setBusy(false); }
+    }}>
       {onBack && (
         <button type="button" className={s.back} onClick={onBack}>
           <Icon name="arrowRight" size={16} />{t.recipes.back}
@@ -151,7 +177,7 @@ function RecipeForm({ t, recipe, language, initialFolder, onBack, onStart, onNot
       {recipe.folder && (
         <div className={s.folder}>
           <span className={s.label}>{recipe.folder === "required" ? t.recipes.folder : t.recipes.folderOptional}</span>
-          <button type="button" className={s.folderButton} onClick={chooseFolder}>
+          <button type="button" className={s.folderButton} onClick={chooseFolder} disabled={busy}>
             <Icon name="folder" size={16} />
             <span className={s.folderName} dir="auto">{folder ? folder.name : t.recipes.chooseFolder}</span>
             {folder && <span className={s.folderPath} dir="ltr">{folder.path}</span>}
@@ -159,6 +185,7 @@ function RecipeForm({ t, recipe, language, initialFolder, onBack, onStart, onNot
         </div>
       )}
 
+      <fieldset disabled={busy} className={s.bulkFields} onChange={() => setPreview(null)}>
       {r.fields.map((f, i) => f.long ? (
         <label key={f.key} className={s.longField}>
           <span className={s.label}>{f.label}{f.optional && <span className={s.optional}> · {t.recipes.optional}</span>}</span>
@@ -183,15 +210,29 @@ function RecipeForm({ t, recipe, language, initialFolder, onBack, onStart, onNot
         />
       ))}
 
-      <div className={s.request}>
+      </fieldset>
+      {!bulk && <div className={s.request}>
         <button type="button" className={s.requestToggle} aria-expanded={showRequest} onClick={() => setShowRequest((o) => !o)}>
           {showRequest ? t.recipes.hideRequest : t.recipes.showRequest}
         </button>
         {showRequest && <p className={s.requestText} dir="auto">{prompt}</p>}
-      </div>
+      </div>}
+      {bulk && recipe.id === "photos-by-date" && <p className={s.intro}>{ar ? "تستخدم المعاينة تاريخ آخر تعديل للملف." : "This preview uses each file’s last modified date."}</p>}
+      {preview && <div className={s.bulkPreview}>
+        {!!selected.length && <p className={s.intro}>{ar ? "تُطبّق هذه التغييرات خارج المحادثة ولا تظهر في سجل التراجع." : "These changes run outside chat and are not recorded in Rewind."}</p>}
+        {!preview.rows.length && <p>{ar ? "لا توجد تغييرات." : "No changes to apply."}</p>}
+        {preview.rows.map((row) => <label key={row.from}>
+          <input type="checkbox" disabled={row.conflict || busy} checked={!row.conflict && !excluded.includes(row.from)} onChange={(event) => {
+            setExcluded((previous) => event.target.checked ? previous.filter((from) => from !== row.from) : [...previous, row.from]);
+          }} />
+          <bdi>{row.from}</bdi> → <bdi>{row.to}</bdi>{row.conflict && <span> · {ar ? "الوجهة غير متاحة" : "Destination unavailable"}</span>}
+        </label>)}
+      </div>}
 
       <div className={s.actions}>
-        <Button type="submit" variant="primary" size="lg" disabled={missing}>{t.recipes.start}</Button>
+        <Button type="submit" variant="primary" size="lg" disabled={missing || busy || (!!preview && !selected.length)}>
+          {bulk ? preview ? (ar ? "تطبيق المحدد" : "Apply selected changes") : (ar ? "معاينة التغييرات" : "Preview changes") : t.recipes.start}
+        </Button>
       </div>
     </form>
   );

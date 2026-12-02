@@ -1,8 +1,9 @@
 // Tasks that survive a restart: their folder, conversation (for the model), and what
 // was shown on screen (to re-open them). Also: choosing a folder, and the live preview.
 import { app, dialog, ipcMain, net, protocol, shell, BrowserWindow } from "electron";
+import { randomUUID } from "node:crypto";
 import { existsSync, watch } from "node:fs";
-import { appendFile, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { appendFile, link, lstat, mkdir, readFile, readdir, realpath, rm, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { Checkpoints, Workspace, fallbackFolderName } from "@encelium/agent-core";
@@ -19,6 +20,7 @@ const safeId = (id) => String(id).toLowerCase().replace(/[^a-z0-9-]/g, "");
 
 /** id → { meta, workspace, checkpoints, messages, watcher } */
 const open = new Map();
+const bulkPreviews = new Map();
 let index = []; // [{ id, title, folder, createdAt, updatedAt }]
 
 async function saveIndex() {
@@ -50,6 +52,43 @@ function tooBroad(p) {
   const under = [app.getPath("appData"), path.join(app.getPath("home"), "AppData"), process.env.WINDIR, process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.ProgramData]
     .filter(Boolean).map(norm);
   return exact.includes(full) || under.some((b) => full === b || full.startsWith(b + "\\"));
+}
+
+const fileGroups = [
+  ["Pictures", "png jpg jpeg gif webp heic bmp tiff svg"],
+  ["Documents", "txt md pdf doc docx csv xls xlsx ppt pptx"],
+  ["Videos", "mp4 mov mkv webm avi"],
+  ["Music", "mp3 wav flac m4a ogg"],
+  ["Archives", "zip rar 7z gz tar"],
+];
+
+async function planBulk(folder, recipe, label) {
+  const rows = [];
+  const counts = new Map();
+  if (!["sort-by-type", "photos-by-date"].includes(recipe)) throw new Error("Unknown bulk recipe.");
+  const original = await readdir(folder, { withFileTypes: true });
+  for (const entry of original.sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!entry.isFile()) continue;
+    const ext = path.extname(entry.name);
+    const group = fileGroups.find(([, extensions]) => extensions.split(" ").includes(ext.slice(1).toLowerCase()))?.[0];
+    const info = await lstat(path.join(folder, entry.name));
+    if (!info.isFile()) continue;
+    let to;
+    if (recipe === "sort-by-type") to = path.join(group ?? "Other", entry.name);
+    else {
+      if (group !== "Pictures" && group !== "Videos") continue;
+      const date = info.mtime.toISOString().slice(0, 10);
+      const count = (counts.get(date) ?? 0) + 1;
+      counts.set(date, count);
+      to = `${date}${label ? " " + label : ""} ${String(count).padStart(2, "0")}${ext}`;
+    }
+    if (to.toLowerCase() === entry.name.toLowerCase()) continue;
+    const parent = path.join(folder, path.dirname(to));
+    const parentInfo = await lstat(parent).catch(() => null);
+    const existing = await lstat(path.join(folder, to)).catch(() => null);
+    rows.push({ from: entry.name, to, conflict: !!existing || !!parentInfo && !parentInfo.isDirectory(), fingerprint: `${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}` });
+  }
+  return rows;
 }
 
 // ── Task lifecycle ──────────────────────────────────────────────────
@@ -295,6 +334,41 @@ export async function initTasks() {
   ipcMain.handle("files:list", async (_e, { taskId }) => {
     const task = await getTask(taskId);
     return task ? listFiles(task.meta.folder) : [];
+  });
+  ipcMain.handle("bulk:preview", async (event, { folder, recipe, label }) => {
+    const root = await realpath(String(folder));
+    if (tooBroad(root)) throw new Error("Choose a project folder.");
+    const safeLabel = String(label ?? "").replace(/[<>:"/\\|?*\u0000-\u001f]/g, "").trim().slice(0, 48);
+    const rows = await planBulk(root, recipe, safeLabel);
+    const token = randomUUID();
+    bulkPreviews.set(event.sender.id, { token, root, rows, expires: Date.now() + 10 * 60_000 });
+    return { token, rows: rows.map(({ from, to, conflict }) => ({ from, to, conflict })) };
+  });
+  ipcMain.handle("bulk:apply", async (event, { token, selected }) => {
+    const preview = bulkPreviews.get(event.sender.id);
+    if (!preview || preview.token !== token || preview.expires < Date.now() || !Array.isArray(selected)) throw new Error("Refresh the preview.");
+    bulkPreviews.delete(event.sender.id);
+    const chosen = new Set(selected);
+    const result = { moved: 0, skipped: [] };
+    for (const row of preview.rows) {
+      if (!chosen.has(row.from) || row.conflict) continue;
+      const source = path.join(preview.root, row.from);
+      const destination = path.join(preview.root, row.to);
+      try {
+        if (await realpath(preview.root) !== preview.root) throw new Error("Folder changed.");
+        const info = await lstat(source);
+        if (!info.isFile() || `${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}` !== row.fingerprint) throw new Error("File changed.");
+        const parent = path.dirname(destination);
+        await mkdir(parent, { recursive: true });
+        if (await realpath(parent) !== parent) throw new Error("Folder changed.");
+        await link(source, destination); // Fails if any file already occupies the destination.
+        const afterLink = await lstat(source);
+        if (afterLink.dev !== info.dev || afterLink.ino !== info.ino) throw new Error("File changed.");
+        await unlink(source);
+        result.moved++;
+      } catch { result.skipped.push(row.from); }
+    }
+    return result;
   });
   ipcMain.handle("rewind:inspect", async (_e, { taskId, checkpointId, file }) => {
     const task = await getTask(taskId);

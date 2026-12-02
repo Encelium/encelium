@@ -49,6 +49,8 @@ contextBridge.exposeInMainWorld("encelium", {
     openPreview: (input) => ipcRenderer.invoke("preview:open", input),
     listFiles: (input) => ipcRenderer.invoke("files:list", input),
     inspectRewind: (input) => ipcRenderer.invoke("rewind:inspect", input),
+    previewBulk: (input) => ipcRenderer.invoke("bulk:preview", input),
+    applyBulk: (input) => ipcRenderer.invoke("bulk:apply", input),
     readFile: (input) => ipcRenderer.invoke("files:read", input),
     showFile: (input) => ipcRenderer.invoke("files:show", input),
     saveZip: (input) => ipcRenderer.invoke("files:zip", input),
