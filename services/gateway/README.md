@@ -116,9 +116,12 @@ download command, chat activity, or permission card for this delivery.
 
 Create `prompts/packs/` on the server and put the private Markdown files there.
 Copy `prompts/pack-rules.example.json` to `prompts/pack-rules.json` and edit
-the rules. Each rule accepts `file` and optional `role`, `contains`, and
-`historyContains` fields. All provided conditions must match. Rules are read
-on each task request. Set a role on an invite key with
+the rules. Each rule names one `file` inside `prompts/packs/` with a `.md`,
+`.txt`, or `.csv` extension. The gateway reads the file as plain text.
+Files in the folder are selected only when a rule names them. Optional `role`,
+`contains`, and `historyContains` fields narrow the selection. All provided
+conditions must match. A rule with only `file` includes that file on every
+request. Rules are read on each task request. Set a role on an invite key with
 `node src/admin.ts set "Name" --role designer`.
 
 Keep prompt packs out of `library/`. They are delivered to the desktop process

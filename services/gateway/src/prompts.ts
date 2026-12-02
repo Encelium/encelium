@@ -52,7 +52,7 @@ export class Prompts {
     const rules = JSON.parse(raw) as unknown;
     if (!Array.isArray(rules)) throw new Error("pack-rules.json must contain an array.");
     return rules.flatMap((rule: PackRule) => {
-      if (typeof rule.file !== "string" || !/^[\w-]+\.md$/.test(rule.file)) throw new Error("Invalid prompt pack filename.");
+      if (typeof rule.file !== "string" || !/^[\w-]+\.(md|txt|csv)$/.test(rule.file)) throw new Error("Prompt pack files must be .md, .txt, or .csv.");
       if (rule.role && rule.role !== role) return [];
       if (rule.contains && !request.toLowerCase().includes(rule.contains.toLowerCase())) return [];
       if (rule.historyContains && !history.some((part) => part.toLowerCase().includes(rule.historyContains!.toLowerCase()))) return [];

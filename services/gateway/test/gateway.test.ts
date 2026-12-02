@@ -141,9 +141,13 @@ test("prompt packs are selected by trusted role, request, and history", async ()
     mkdirSync(path.join(promptDir, "packs"));
     writeFileSync(path.join(promptDir, "packs", "editor.md"), "Editor guidance.");
     writeFileSync(path.join(promptDir, "packs", "returning.md"), "Returning user guidance.");
+    writeFileSync(path.join(promptDir, "packs", "terms.txt"), "Plain text guidance.");
+    writeFileSync(path.join(promptDir, "packs", "examples.csv"), "task,response\nhello,world");
     writeFileSync(path.join(promptDir, "pack-rules.json"), JSON.stringify([
       { file: "editor.md", role: "editor", contains: "website" },
       { file: "returning.md", historyContains: "bakery" },
+      { file: "terms.txt", contains: "website" },
+      { file: "examples.csv", contains: "website" },
     ]));
     t.gw.keys.set("Tester", { role: "editor" });
     const select = (request: string, history: string[]) => fetch(`${t.url}/v1/prompt-packs`, {
@@ -153,7 +157,7 @@ test("prompt packs are selected by trusted role, request, and history", async ()
     });
     const selected = await select("Improve my website", ["Create a bakery site"]);
     assert.equal(selected.status, 200);
-    assert.deepEqual(((await selected.json()) as { guidance: string }).guidance, "Editor guidance.\n\nReturning user guidance.");
+    assert.deepEqual(((await selected.json()) as { guidance: string }).guidance, "Editor guidance.\n\nReturning user guidance.\n\nPlain text guidance.\n\ntask,response\nhello,world");
     assert.equal(((await (await select("Say hello", [])).json()) as { guidance: string }).guidance, "");
     assert.equal((await fetch(`${t.url}/v1/prompt-packs`, { method: "POST" })).status, 401);
     assert.equal((await fetch(`${t.url}/library/editor.md`)).status, 404);
