@@ -15,7 +15,7 @@
 .cardTitle { font-size: var(--text-md); font-weight: var(--weight-semibold); line-height: var(--leading-md); }
 .cardHint {
   font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--color-text-muted);
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 /* The gallery */

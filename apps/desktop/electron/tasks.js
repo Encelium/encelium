@@ -2,7 +2,7 @@
 // was shown on screen (to re-open them). Also: choosing a folder, and the live preview.
 import { app, dialog, ipcMain, net, protocol, shell, BrowserWindow } from "electron";
 import { existsSync, watch } from "node:fs";
-import { appendFile, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { Checkpoints, Workspace, fallbackFolderName } from "@encelium/agent-core";
@@ -295,6 +295,32 @@ export async function initTasks() {
   ipcMain.handle("files:list", async (_e, { taskId }) => {
     const task = await getTask(taskId);
     return task ? listFiles(task.meta.folder) : [];
+  });
+  ipcMain.handle("rewind:inspect", async (_e, { taskId, checkpointId, file }) => {
+    const task = await getTask(taskId);
+    if (!task) return { files: [] };
+    const root = task.workspace.root;
+    const entries = new Map();
+    const within = (base, target) => {
+      const relative = path.relative(base, target);
+      return relative && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+    };
+    for (const absolute of await task.checkpoints.pathsSince(String(checkpointId))) {
+      if (within(root, absolute)) entries.set(path.relative(root, absolute), absolute);
+    }
+    const files = [...entries.keys()].sort();
+    const absolute = entries.get(file);
+    if (!absolute) return { files };
+    const saved = await task.checkpoints.originalAt(String(checkpointId), absolute);
+    const beforeBytes = typeof saved?.content === "string" ? Buffer.from(saved.content, "base64") : null;
+    let current;
+    try {
+      const target = await realpath(absolute);
+      const info = await stat(target);
+      if (within(await realpath(root), target) && info.isFile() && info.size <= MAX_VIEW_BYTES) current = await readFile(target);
+    } catch { /* The file may have been deleted. */ }
+    const text = (bytes) => bytes && bytes.length <= MAX_VIEW_BYTES && !bytes.includes(0) ? bytes.toString("utf8") : null;
+    return { files, before: text(beforeBytes), current: text(current) };
   });
   ipcMain.handle("files:read", async (_e, { taskId, path: rel }) => {
     const task = await getTask(taskId);

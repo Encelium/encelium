@@ -278,3 +278,23 @@
 .offerCard strong { font-size: var(--text-base); }
 .offerCard p { margin: 2px 0 0; font-size: var(--text-sm); color: var(--color-text-muted); }
 .offerCard > div { flex: 1; min-width: 0; }
+.rewindInspection {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+.rewindInspection label { display: grid; gap: var(--space-1); }
+.rewindInspection select {
+  min-width: 0;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+}
+.rewindInspection pre {
+  max-height: 14rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

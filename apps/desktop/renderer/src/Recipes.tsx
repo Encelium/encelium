@@ -25,6 +25,7 @@ interface RecipesDialogProps {
   open: boolean;
   /** Open straight on one recipe's form (from a card on the home screen). */
   initial?: Recipe | null;
+  initialFolder?: { path: string; name: string } | null;
   onClose: () => void;
   onStart: (prompt: string, folder?: string, meta?: RecipeStart) => void;
   onNotice: (message: string) => void;
@@ -34,7 +35,7 @@ interface RecipesDialogProps {
 export interface RecipeStart { title: string; folderName: string }
 
 /** All recipes by category, and the short form that turns one into a request. */
-export function RecipesDialog({ t, language, open, initial, onClose, onStart, onNotice }: RecipesDialogProps) {
+export function RecipesDialog({ t, language, open, initial, initialFolder, onClose, onStart, onNotice }: RecipesDialogProps) {
   const [picked, setPicked] = useState<Recipe | null>(null);
   const [category, setCategory] = useState<"all" | "mine" | RecipeCategory>("all");
   const [mine, setMine] = useState<MyRecipe[]>([]);
@@ -65,6 +66,7 @@ export function RecipesDialog({ t, language, open, initial, onClose, onStart, on
           key={picked.id}
           t={t}
           recipe={picked}
+          initialFolder={initialFolder}
           language={language}
           onBack={initial ? undefined : () => setPicked(null)}
           onStart={(prompt, folder, meta) => { onClose(); onStart(prompt, folder, meta); }}
@@ -104,17 +106,18 @@ export function RecipesDialog({ t, language, open, initial, onClose, onStart, on
   );
 }
 
-function RecipeForm({ t, recipe, language, onBack, onStart, onNotice }: {
+function RecipeForm({ t, recipe, language, initialFolder, onBack, onStart, onNotice }: {
   t: Strings;
   recipe: Recipe;
   language: Language;
+  initialFolder?: { path: string; name: string } | null;
   onBack?: () => void;
   onStart: (prompt: string, folder?: string, meta?: RecipeStart) => void;
   onNotice: (message: string) => void;
 }) {
   const r = recipeText(recipe, language);
   const [values, setValues] = useState<Record<string, string>>({});
-  const [folder, setFolder] = useState<{ path: string; name: string } | null>(null);
+  const [folder, setFolder] = useState(initialFolder ?? null);
   const [showRequest, setShowRequest] = useState(false);
   // "A website for my business: Sweet Crumb", folder "sweet-crumb-business-site" (English letters
   // only; if nothing English is left, e.g. an Arabic name, the model names the folder instead).

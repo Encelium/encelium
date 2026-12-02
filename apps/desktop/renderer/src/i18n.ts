@@ -41,7 +41,7 @@ const en = {
     intro: "A helper that does real work on your computer: websites, small scripts, tidying files, fixing what’s broken.",
     say: { title: "Say what you want, in your own words", body: "No technical terms needed. Describe the result you want, and attach pictures or files if it helps." },
     watch: { title: "Watch it work", body: "You see every step. Before anything that could do harm, it asks you first." },
-    undo: { title: "Changed your mind? Rewind", body: "Every change to your files can be undone with one click." },
+    undo: { title: "Changed your mind? Rewind", body: "Rewind can undo file edits that Encelium recorded in your task folder." },
     start: "Let’s start",
   },
   access: {
@@ -276,7 +276,7 @@ const ar: Strings = {
     intro: "مساعد يُنجز العمل على جهازك: مواقع ويب، وسكربتات صغيرة، وترتيب الملفات، وإصلاح ما تعطّل.",
     say: { title: "قل ما تريد بكلماتك", body: "لا حاجة إلى مصطلحات تقنية. صف النتيجة التي تريدها، ويمكنك إرفاق صور وملفات." },
     watch: { title: "شاهده وهو يعمل", body: "ترى كل خطوة. وقبل أي شيء قد يضر، يسألك أولًا." },
-    undo: { title: "غيّرت رأيك؟ تراجع", body: "كل تغيير في الملفات يمكن التراجع عنه بنقرة واحدة." },
+    undo: { title: "غيّرت رأيك؟ تراجع", body: "يمكنك التراجع عن تعديلات الملفات التي سجّلها إنسيليوم داخل مجلد المهمة." },
     start: "لنبدأ",
   },
   access: {

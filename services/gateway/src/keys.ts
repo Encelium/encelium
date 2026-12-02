@@ -16,8 +16,6 @@ export interface InviteKey {
   perDay?: number;
   /** The account this key is bound to, once the person has signed in. */
   email?: string;
-  /** Role assigned by the gateway administrator for prompt-pack selection. */
-  role?: string;
   /** "signedIn" keys get the signed-in tier quota. */
   tier?: "anonymous" | "signedIn";
   /** Force this key to sign in before it can chat, even before any limit. */

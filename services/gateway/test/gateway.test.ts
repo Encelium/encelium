@@ -29,8 +29,6 @@ function fakeUpstream(status = 200) {
 async function setup(upstreamStatus = 200, limits: Partial<GatewayConfig["limits"]> = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), "gw-"));
   mkdirSync(path.join(dir, "prompts"));
-  mkdirSync(path.join(dir, "library"));
-  writeFileSync(path.join(dir, "library", "briefing.md"), "# Briefing\nEncelus test content.");
   writeFileSync(path.join(dir, "prompts", "system-prefix.md"), "You are Encelium. Keep words simple.");
   const up = fakeUpstream(upstreamStatus);
   const upUrl = await listen(up.server);
@@ -41,7 +39,6 @@ async function setup(upstreamStatus = 200, limits: Partial<GatewayConfig["limits
     limits: { perMinute: 30, perDay: 500, maxTokens: 1000, maxBodyBytes: 1_000_000, ...limits },
     tiers: { anonymous: { perMinute: limits.perMinute ?? 30, perDay: limits.perDay ?? 500 }, signedIn: { perMinute: 30, perDay: 500 } },
     requireLogin: false,
-    libraryDir: path.join(dir, "library"),
     promptsDir: path.join(dir, "prompts"), keysFile: path.join(dir, "keys.json"), usageFile: path.join(dir, "usage.json"),
   };
   const gw = createGateway(config);
@@ -134,36 +131,6 @@ test("private prompt.md is included on the server and updates on the next reques
   } finally { t.close(); }
 });
 
-test("prompt packs are selected by trusted role, request, and history", async () => {
-  const t = await setup();
-  try {
-    const promptDir = path.join(t.dir, "prompts");
-    mkdirSync(path.join(promptDir, "packs"));
-    writeFileSync(path.join(promptDir, "packs", "editor.md"), "Editor guidance.");
-    writeFileSync(path.join(promptDir, "packs", "returning.md"), "Returning user guidance.");
-    writeFileSync(path.join(promptDir, "packs", "terms.txt"), "Plain text guidance.");
-    writeFileSync(path.join(promptDir, "packs", "examples.csv"), "task,response\nhello,world");
-    writeFileSync(path.join(promptDir, "pack-rules.json"), JSON.stringify([
-      { file: "editor.md", role: "editor", contains: "website" },
-      { file: "returning.md", historyContains: "bakery" },
-      { file: "terms.txt", contains: "website" },
-      { file: "examples.csv", contains: "website" },
-    ]));
-    t.gw.keys.set("Tester", { role: "editor" });
-    const select = (request: string, history: string[]) => fetch(`${t.url}/v1/prompt-packs`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${t.key}`, "content-type": "application/json" },
-      body: JSON.stringify({ request, history }),
-    });
-    const selected = await select("Improve my website", ["Create a bakery site"]);
-    assert.equal(selected.status, 200);
-    assert.deepEqual(((await selected.json()) as { guidance: string }).guidance, "Editor guidance.\n\nReturning user guidance.\n\nPlain text guidance.\n\ntask,response\nhello,world");
-    assert.equal(((await (await select("Say hello", [])).json()) as { guidance: string }).guidance, "");
-    assert.equal((await fetch(`${t.url}/v1/prompt-packs`, { method: "POST" })).status, 401);
-    assert.equal((await fetch(`${t.url}/library/editor.md`)).status, 404);
-  } finally { t.close(); }
-});
-
 test("limits: too many requests in a minute get 429 with Retry-After", async () => {
   const t = await setup(200, { perMinute: 2 });
   try {
@@ -195,18 +162,11 @@ test("the /v1/gate alias serves the same chat route (for networks that block the
   } finally { t.close(); }
 });
 
-test("the library serves public files without an invite key", async () => {
+test("the removed public library does not serve files", async () => {
   const t = await setup();
   try {
     const res = await fetch(`${t.url}/library/briefing.md`);
-    assert.equal(res.status, 200);
-    assert.equal(await res.text(), "# Briefing\nEncelus test content.");
-    // No key needed; and the chat-adjacent route still requires one.
-    assert.equal((await fetch(`${t.url}/v1/models`)).status, 401);
-    // ../ never reaches the server (fetch normalizes it away), but an encoded
-    // traversal must still land inside the library and find nothing.
-    const sneaky = await fetch(`${t.url}/library/%2e%2e%2fconfig.json`);
-    assert.ok(sneaky.status === 404 || sneaky.status === 401, `got ${sneaky.status}`);
+    assert.equal(res.status, 401);
   } finally { t.close(); }
 });
 

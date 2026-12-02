@@ -25,9 +25,12 @@ interface HomeProps {
   theme: "light" | "dark";
   language: Language;
   onOpenTask?: (id: string) => void;
+  compact?: boolean;
+  modelLabel?: string;
+  onOpenModel?: () => void;
 }
 
-export function Home({ t, onSubmit, onNotice, theme, language, onOpenTask }: HomeProps) {
+export function Home({ t, onSubmit, onNotice, theme, language, onOpenTask, compact, modelLabel, onOpenModel }: HomeProps) {
   const [recipesOpen, setRecipesOpen] = useState(false);
   const [check, setCheck] = useCheckResult();
   const [recipe, setRecipe] = useState<Recipe | null>(null);
@@ -35,6 +38,14 @@ export function Home({ t, onSubmit, onNotice, theme, language, onOpenTask }: Hom
   const files = useAttachments(t, onNotice);
   const [focusRequest, setFocusRequest] = useState(0);
   const [folder, setFolder] = useState<{ path: string; name: string } | null>(null);
+  const [pins, setPins] = useState<{ path: string; name: string; recipeId?: string }[]>(() => {
+    try { return JSON.parse(localStorage.getItem("encelium-pinned-projects") ?? "[]"); }
+    catch { return []; }
+  });
+  const savePins = (next: typeof pins) => {
+    localStorage.setItem("encelium-pinned-projects", JSON.stringify(next));
+    setPins(next);
+  };
 
   const chooseFolder = async () => {
     if (!bridge.tasks) return;
@@ -52,7 +63,7 @@ export function Home({ t, onSubmit, onNotice, theme, language, onOpenTask }: Hom
             <h1 className={s.heading}>{t.heading}</h1>
           </div>
           {/* Vapor rises while the person types. */}
-          <MoonHero className={s.moon} theme={theme} active={draft.trim().length > 0} />
+          {!compact && <MoonHero className={s.moon} theme={theme} active={draft.trim().length > 0} />}
         </div>
 
         {!draft.trim() && <SmartActions t={t} files={files.files} onPick={(text) => { setDraft(text); setFocusRequest((n) => n + 1); }} />}
@@ -82,6 +93,27 @@ export function Home({ t, onSubmit, onNotice, theme, language, onOpenTask }: Hom
           } : undefined}
         />
 
+        {modelLabel && <button type="button" className={s.allRecipes} onClick={onOpenModel}>{language === "ar" ? "النموذج" : "Model"} <b dir="auto">{modelLabel}</b></button>}
+        {(folder || pins.length > 0) && (
+          <section className={s.recipes} aria-label={language === "ar" ? "المشاريع المثبتة" : "Pinned projects"}>
+            {folder && !pins.some((pin) => pin.path === folder.path) && (
+              <button type="button" className={s.allRecipes} onClick={() => savePins([...pins, { ...folder, recipeId: recipe?.id }])}>
+                {language === "ar" ? "ثبّت هذا المجلد" : "Pin this folder"}
+              </button>
+            )}
+            {pins.map((pin) => (
+              <div key={pin.path}>
+                <button type="button" className={s.allRecipes} title={pin.path} onClick={() => {
+                  setFolder(pin);
+                  const preferred = RECIPES.find((entry) => entry.id === pin.recipeId);
+                  if (preferred) { setRecipe(preferred); setRecipesOpen(true); }
+                }}><Icon name="folder" size={14} /> <bdi>{pin.name}</bdi></button>
+                <button type="button" className={s.allRecipes} onClick={() => savePins(pins.filter((entry) => entry.path !== pin.path))}>{language === "ar" ? "إلغاء التثبيت" : "Unpin"}</button>
+              </div>
+            ))}
+          </section>
+        )}
+
         <section className={s.recipes} aria-labelledby="recipes-heading">
           <div className={s.recipesHead}>
             <h2 id="recipes-heading" className={s.recipesTitle}>{t.recipes.homeTitle}</h2>
@@ -90,7 +122,7 @@ export function Home({ t, onSubmit, onNotice, theme, language, onOpenTask }: Hom
             </button>
           </div>
           <div className={s.recipeGrid}>
-            {RECIPES.filter((r) => r.featured).map((r) => (
+            {RECIPES.filter((r) => r.featured).slice(0, compact ? 2 : undefined).map((r) => (
               <RecipeCard key={r.id} recipe={r} language={language} onClick={() => { setRecipe(r); setRecipesOpen(true); }} />
             ))}
           </div>
@@ -100,8 +132,15 @@ export function Home({ t, onSubmit, onNotice, theme, language, onOpenTask }: Hom
           language={language}
           open={recipesOpen}
           initial={recipe}
+          initialFolder={folder}
           onClose={() => setRecipesOpen(false)}
-          onStart={(prompt, recipeFolder, meta) => onSubmit(prompt, recipeFolder ?? folder?.path, undefined, meta)}
+          onStart={(prompt, recipeFolder, meta) => {
+            const selected = recipeFolder ?? folder?.path;
+            if (recipe && pins.some((pin) => pin.path === selected)) {
+              savePins(pins.map((pin) => pin.path === selected ? { ...pin, recipeId: recipe.id } : pin));
+            }
+            onSubmit(prompt, selected, undefined, meta);
+          }}
           onNotice={onNotice}
         />
 

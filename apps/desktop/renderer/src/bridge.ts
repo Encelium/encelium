@@ -75,6 +75,7 @@ export interface TasksBridge {
   findPreview(input: { taskId: string }): Promise<string | null>;
   openPreview(input: { taskId: string; page: string }): Promise<void>;
   listFiles(input: { taskId: string }): Promise<TaskFile[]>;
+  inspectRewind(input: { taskId: string; checkpointId: string; file?: string }): Promise<{ files: string[]; before?: string | null; current?: string | null }>;
   readFile(input: { taskId: string; path: string }): Promise<FileView>;
   showFile(input: { taskId: string; path: string }): Promise<void>;
   saveZip(input: { taskId: string }): Promise<{ ok: true; path: string; count: number } | { ok: false; reason: "canceled" | "empty" | "too-big" | "too-many" | "missing" | "failed" }>;

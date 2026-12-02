@@ -7,13 +7,6 @@
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
-interface PackRule {
-  file: string;
-  role?: string;
-  contains?: string;
-  historyContains?: string;
-}
-
 type Msg = { role: string; content?: unknown; [k: string]: unknown };
 
 export class Prompts {
@@ -43,20 +36,5 @@ export class Prompts {
       return [{ ...first, content: [prefix, first.content, suffix].filter(Boolean).join("\n\n") }, ...messages.slice(1)];
     }
     return [{ role: "system", content: [prefix, suffix].filter(Boolean).join("\n\n") }, ...messages];
-  }
-
-  /** Select private prompt packs for one request. Files stay on the server. */
-  selectPacks(role: string, request: string, history: string[]): string {
-    const raw = this.read("pack-rules.json");
-    if (!raw) return "";
-    const rules = JSON.parse(raw) as unknown;
-    if (!Array.isArray(rules)) throw new Error("pack-rules.json must contain an array.");
-    return rules.flatMap((rule: PackRule) => {
-      if (typeof rule.file !== "string" || !/^[\w-]+\.(md|txt|csv)$/.test(rule.file)) throw new Error("Prompt pack files must be .md, .txt, or .csv.");
-      if (rule.role && rule.role !== role) return [];
-      if (rule.contains && !request.toLowerCase().includes(rule.contains.toLowerCase())) return [];
-      if (rule.historyContains && !history.some((part) => part.toLowerCase().includes(rule.historyContains!.toLowerCase()))) return [];
-      return [this.read(path.join("packs", rule.file))].filter(Boolean);
-    }).join("\n\n");
   }
 }

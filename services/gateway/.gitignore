@@ -3,3 +3,4 @@ config.json
 prompts/prompt.md
 prompts/pack-rules.json
 prompts/packs/
+library/

@@ -41,6 +41,15 @@ export function App() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
+  const [modelLabel, setModelLabel] = useState("Encelus");
+  useEffect(() => {
+    if (modelOpen) return;
+    let active = true;
+    bridge.models.get().then((model) => {
+      if (active) setModelLabel(model.mode === "own" ? model.model : "Encelus");
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [modelOpen]);
   const [accessOpen, setAccessOpen] = useState(false);
   // "Today's energy": what's left of today's requests on the Encelium model (hidden with your own model).
   const [energy, setEnergy] = useState<number | null>(null);
@@ -221,7 +230,7 @@ export function App() {
           <Splitter className="app-sidebar-handle" label={t.layout.resize} width={sidebarWidth} onChange={setSidebarWidth} containerRef={bodyRef} min={200} max={420} minAfter={480} initial={256} />
         )}</div>}
         {view.kind === "home" ? (
-          <Home t={t} theme={settings.effectiveTheme} language={settings.language} onOpenTask={openTask} onSubmit={startTask} onNotice={(message) => setNotice({ message, tone: "neutral" })} />
+          <Home t={t} theme={settings.effectiveTheme} language={settings.language} compact={compact} modelLabel={modelLabel} onOpenModel={() => setModelOpen(true)} onOpenTask={openTask} onSubmit={startTask} onNotice={(message) => setNotice({ message, tone: "neutral" })} />
         ) : (
           <Work
             key={`${view.id}-${openCount}`}
@@ -234,6 +243,8 @@ export function App() {
             language={settings.language}
             engine={engineFor(view.id)}
             detail={settings.detail}
+            modelLabel={modelLabel}
+            onOpenModel={() => setModelOpen(true)}
             panel={{
               open: panelOpen,
               mode: panelMode,

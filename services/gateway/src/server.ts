@@ -5,8 +5,6 @@
 // It checks invite keys, applies fair-use limits, adds the server's prompt instructions, streams
 // the answer back, and logs one line per request (who, model, status, time, tokens; never content).
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import type { GatewayConfig } from "./config.ts";
 import { KeyStore, type InviteKey } from "./keys.ts";
 import { Limiter } from "./limits.ts";
@@ -162,19 +160,6 @@ export function createGateway(config: GatewayConfig) {
     try {
       if (req.method === "GET" && url.pathname === "/health") return sendJson(res, 200, { ok: true, models: config.models.map((m) => m.id) });
 
-      // The library: files the (vetted) system prompt tells the model to fetch — no invite
-      // key, because the model runs plain download commands on the person's PC. Public by
-      // design: only put files here that every beta user may read.
-      if (req.method === "GET" && url.pathname.startsWith("/library/")) {
-        const safe = path.posix.normalize(url.pathname.slice("/library/".length)).replace(/^(\.\.(\/|$))+/, "");
-        const file = path.join(config.libraryDir, safe);
-        if (!path.resolve(file).startsWith(path.resolve(config.libraryDir))) return sendError(res, 404, "not_found", "There's nothing here.");
-        const data = await readFile(file).catch(() => null);
-        if (data === null) return sendError(res, 404, "not_found", "There's nothing here.");
-        res.writeHead(200, { "content-type": safe.endsWith(".html") ? "text/html; charset=utf-8" : safe.endsWith(".json") ? "application/json" : "text/plain; charset=utf-8", "content-length": String(data.length), "access-control-allow-origin": "*" });
-        return res.end(data);
-      }
-
       if (["/panel", "/panel/api/state", "/panel/api/action"].includes(url.pathname)) {
         if (!authorizePanel(req, res, adminKey)) return;
         let body: Json = {};
@@ -203,17 +188,6 @@ export function createGateway(config: GatewayConfig) {
       // Everything else needs an invite key.
       const key = keys.find(bearer(req));
       if (!key) return sendError(res, 401, "invalid_api_key", "This invite key isn't valid.");
-
-      if (req.method === "POST" && url.pathname === "/v1/prompt-packs") {
-        const raw = await readBody(req, config.limits.maxBodyBytes);
-        if (raw === null) return sendError(res, 413, "request_too_large", "The request is too large.");
-        let input: Json;
-        try { input = JSON.parse(raw); } catch { return sendError(res, 400, "invalid_request", "Send a JSON request."); }
-        const request = typeof input.request === "string" ? input.request : "";
-        const history = Array.isArray(input.history) ? input.history.filter((v): v is string => typeof v === "string") : [];
-        const guidance = prompts.selectPacks(key.role ?? "", request, history);
-        return sendJson(res, 200, { guidance });
-      }
 
       if (req.method === "GET" && url.pathname === "/v1/models") return sendJson(res, 200, { object: "list", data: config.models.map((m) => ({ id: m.id, object: "model", owned_by: "encelus" })) });
       if (req.method === "GET" && url.pathname === "/v1/usage")

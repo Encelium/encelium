@@ -49,6 +49,8 @@ export interface WorkProps {
   engine: AgentEngine;
   /** How much the agent explains (from Settings). */
   detail?: "full" | "short";
+  modelLabel?: string;
+  onOpenModel?: () => void;
   /** The right panel: docked beside the chat, or slid over it in small windows. */
   panel?: { open: boolean; mode: "docked" | "overlay"; onClose: () => void; onOpen: () => void };
 }
@@ -119,13 +121,23 @@ function CopyButton({ t, text }: { t: Strings; text: string }) {
   );
 }
 
-export function Work({ t, taskId, prompt, folder, attachments, folderName, language, engine, detail = "full", panel = { open: true, mode: "docked", onClose: () => {}, onOpen: () => {} } }: WorkProps) {
+export function Work({ t, taskId, prompt, folder, attachments, folderName, language, engine, detail = "full", modelLabel, onOpenModel, panel = { open: true, mode: "docked", onClose: () => {}, onOpen: () => {} } }: WorkProps) {
   const [chatWidth, setChatWidth] = useRememberedNumber("encelium.chatWidth", 480);
   const workRef = useRef<HTMLElement>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [status, setStatus] = useState<Status | null>(null);
   const [running, setRunning] = useState(false);
   const [checkpoints, setCheckpoints] = useState<Checkpoint[]>([]);
+  const [inspection, setInspection] = useState<{ id: string; files: string[]; file?: string; before?: string | null; current?: string | null } | null>(null);
+  const inspectVersion = async (id: string, file?: string) => {
+    const tasks = bridge.tasks;
+    if (!tasks?.inspectRewind) return;
+    try {
+      setInspection({ id, file, ...await tasks.inspectRewind({ taskId, checkpointId: id, file }) });
+    } catch {
+      setNotice(language === "ar" ? "تعذّر عرض نقطة التراجع." : "Couldn’t inspect this Rewind point.");
+    }
+  };
   const [tab, setTab] = useState<"preview" | "files" | "rewind">("files");
   const [notice, setNotice] = useState<string | null>(null);
   useEffect(() => { if (!notice) return; const timer = setTimeout(() => setNotice(null), 6000); return () => clearTimeout(timer); }, [notice]); // notices fade on their own
@@ -503,9 +515,21 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
               }
               case "plan":
                 return <PlanCard key={item.id} title={item.plan.title} steps={item.plan.steps} statusLabels={t.work.planStatus} />;
-              case "activity":
-                return <ActivityLine key={item.id} t={t} text={item.text} details={item.details} />;
+              case "activity": {
+                if (item.id.startsWith("done-")) return <ActivityLine key={item.id} t={t} text={item.text} details={item.details} />;
+                const previous = items[index - 1];
+                if (previous?.kind === "activity" && !previous.id.startsWith("done-")) return null;
+                const group = [];
+                for (const entry of items.slice(index)) {
+                  if (entry.kind !== "activity" || entry.id.startsWith("done-")) break;
+                  group.push(entry);
+                }
+                return <details key={item.id} className={s.activity}><summary>{language === "ar" ? "النشاط" : "Activity"} ({group.length})</summary>
+                  {group.map((entry) => <ActivityLine key={entry.id} t={t} text={entry.text} details={entry.details} />)}
+                </details>;
+              }
               case "permission": {
+                if (item.answer === undefined) return null;
                 const ev = item.event;
                 return (
                   <PermissionPrompt
@@ -518,19 +542,10 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
                     detailsLabels={{ show: t.work.showCommand, hide: t.work.hideCommand }}
                     icon={ev.details ? "terminal" : undefined}
                     actions={
-                      item.answer === undefined ? (
-                        <>
-                          <Button variant="primary" onClick={() => answer(item, true)}>{ev.allowLabel}</Button>
-                          {/* Careful requests only: risky ones always ask. */}
-                          {ev.tool && bridge.agent && <Button variant="secondary" onClick={() => answer(item, true, true)}>{t.work.allowForTask}</Button>}
-                          <Button variant="ghost" onClick={() => answer(item, false)}>{ev.denyLabel}</Button>
-                        </>
-                      ) : (
                         <span className={s.answered}>
                           <Icon name={item.answer ? "check" : "close"} size={14} />
                           {item.answer ? (item.remember ? t.work.allowedForTask : t.work.allowed) : t.work.notAllowed}
                         </span>
-                      )
                     }
                   />
                 );
@@ -590,15 +605,27 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
                 );
             }
           })}
+        </div>
+
+        <div className={s.footer}>
           {status && (
-            <div className={s.status}>
+            <div className={s.status} role="status">
               <StatusIcon status={status.phase} label={status.text} size={20} />
               <span dir="auto">{status.text}</span>
             </div>
           )}
-        </div>
-
-        <div className={s.footer}>
+          {items.filter((item): item is Extract<Item, { kind: "permission" }> => item.kind === "permission" && item.answer === undefined).map((item) => {
+            const ev = item.event;
+            return <PermissionPrompt key={item.id} level={ev.level} levelLabel={t.work.levels[ev.level]} title={ev.title}
+              description={ev.description} details={ev.details} detailsLabels={{ show: t.work.showCommand, hide: t.work.hideCommand }}
+              icon={ev.details ? "terminal" : undefined}
+              actions={<>
+                <Button variant="primary" onClick={() => answer(item, true)}>{ev.allowLabel}</Button>
+                {ev.tool && bridge.agent && <Button variant="secondary" onClick={() => answer(item, true, true)}>{t.work.allowForTask}</Button>}
+                <Button variant="ghost" onClick={() => answer(item, false)}>{ev.denyLabel}</Button>
+              </>} />;
+          })}
+          {modelLabel && <div><Button variant="ghost" size="sm" onClick={onOpenModel}>{language === "ar" ? "النموذج" : "Model"} · <bdi>{modelLabel}</bdi></Button></div>}
           {running && (
             <div className={s.progressRow}>
               <div className={s.progress} role="progressbar" aria-label={progressLabel} aria-valuemin={0} aria-valuemax={100} aria-valuenow={fraction === null ? undefined : Math.round(fraction * 100)}>
@@ -728,11 +755,38 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
               <p>{t.work.rewindEmpty}</p>
             </div>
           ) : (
-            <RewindTimeline
-              items={rewindItems}
-              restoreLabel={t.work.restoreHere}
-              onRestore={restoreTo}
-            />
+            <>
+              <RewindTimeline items={rewindItems} restoreLabel={t.work.restoreHere} onRestore={restoreTo} />
+              {bridge.tasks?.inspectRewind && (
+                <div className={s.rewindInspection}>
+                  <label>{language === "ar" ? "افحص نقطة تراجع" : "Inspect a Rewind point"}
+                    <select value={inspection?.id ?? ""} onChange={(event) => {
+                      if (event.target.value) void inspectVersion(event.target.value);
+                      else setInspection(null);
+                    }}>
+                      <option value="">—</option>
+                      {[...checkpoints].reverse().map((point) => <option key={point.id} value={point.id}>{timeFormat.format(point.at)} · {point.label}</option>)}
+                    </select>
+                  </label>
+                  {inspection && (inspection.files.length ? (
+                    <>
+                      <label>{language === "ar" ? "ملف" : "File"}
+                        <select value={inspection.file ?? ""} onChange={(event) => void inspectVersion(inspection.id, event.target.value || undefined)}>
+                          <option value="">—</option>
+                          {inspection.files.map((file) => <option key={file}>{file}</option>)}
+                        </select>
+                      </label>
+                      {inspection.file && [inspection.before, inspection.current].map((value, index) => (
+                        <section key={index}>
+                          <strong>{language === "ar" ? (index ? "الآن" : "قبل") : (index ? "Current" : "Before")}</strong>
+                          <pre dir="auto">{value ?? (language === "ar" ? "لا توجد معاينة نصية" : "No text preview")}</pre>
+                        </section>
+                      ))}
+                    </>
+                  ) : <p>{language === "ar" ? "لا توجد ملفات مسجّلة" : "No recorded files at this point."}</p>)}
+                </div>
+              )}
+            </>
           )}
         </div>
       </aside>}

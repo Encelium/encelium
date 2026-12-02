@@ -138,6 +138,14 @@ export class Checkpoints {
     return null;
   }
 
+  /** File paths represented by this point and the points that followed it. */
+  async pathsSince(id: string): Promise<string[]> {
+    await this.load();
+    const index = this.list.findIndex((point) => point.id === id);
+    if (index === -1) return [];
+    return [...new Set(this.list.slice(index).flatMap((point) => Object.keys(point.files)))];
+  }
+
   /** The newest point (after a restore with undo, that's the "before going back" point). */
   async latest() {
     await this.load();

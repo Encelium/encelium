@@ -106,29 +106,6 @@ Place private model guidance in `prompts/prompt.md` on the server. The gateway
 adds its contents to the system prompt on each request. Keep this file out of
 `library/` and remove any instruction that downloads it to client computers.
 
-### Prompt packs selected for each task
-
-The desktop app asks the gateway for guidance before each Encelus task. The gateway
-selects Markdown files using the user's server-assigned role, the current request,
-and recent user messages. It returns the selected text to the app's memory. The
-app includes that text in the model's system instructions. There is no file
-download command, chat activity, or permission card for this delivery.
-
-Create `prompts/packs/` on the server and put the private Markdown files there.
-Copy `prompts/pack-rules.example.json` to `prompts/pack-rules.json` and edit
-the rules. Each rule names one `file` inside `prompts/packs/` with a `.md`,
-`.txt`, or `.csv` extension. The gateway reads the file as plain text.
-Files in the folder are selected only when a rule names them. Optional `role`,
-`contains`, and `historyContains` fields narrow the selection. All provided
-conditions must match. A rule with only `file` includes that file on every
-request. Rules are read on each task request. Set a role on an invite key with
-`node src/admin.ts set "Name" --role designer`.
-
-Keep prompt packs out of `library/`. They are delivered to the desktop process
-for the matching request, so the client user can inspect their contents. Put
-instructions that must stay only on the server in `system-prefix.md`,
-`system-suffix.md`, or `prompt.md`.
-
 ### Admin panel
 
 Add a DNS record for `panel.encelium.space` pointing to the Caddy server. Generate
