@@ -16,7 +16,6 @@ import { SmartActions } from "./SmartActions";
 import { SignInDialog } from "./SignInDialog";
 import type { Strings } from "./i18n";
 import type { AgentEngine, AgentEvent, AgentRun } from "./agent/types";
-import type { FileChange } from "@encelium/agent-core/events";
 import s from "./Work.module.css";
 
 type PermissionEvent = Extract<AgentEvent, { type: "permission" }>;
@@ -27,7 +26,7 @@ type Item =
   | { kind: "user"; id: string; text: string; attachments?: string[]; pointed?: string }
   | { kind: "assistant"; id: string; text: string }
   | { kind: "plan"; id: string; plan: PlanEvent }
-  | { kind: "activity"; id: string; text: string; details?: string; file?: FileChange }
+  | { kind: "activity"; id: string; text: string }
   | { kind: "permission"; id: string; event: PermissionEvent; answer?: boolean; remember?: boolean }
   | { kind: "error"; id: string; message: string; suggestion?: string; details?: string }
   | { kind: "suggestions"; id: string; items: string[] }
@@ -251,9 +250,6 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
         break;
       case "restored":
         setCheckpoints((prev) => { const i = prev.findIndex((c) => c.id === e.checkpointId); return i === -1 ? prev : prev.slice(0, i); });
-        break;
-      case "activity":
-        setItems((prev) => [...prev, { kind: "activity", id: `act-${n}-${prev.length}`, text: e.text, details: e.details, file: "file" in e ? e.file : undefined }]);
         break;
       case "question":
         setStatus(null);
@@ -519,7 +515,7 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
               case "assistant": {
                 // A note made while working (more work follows) is quiet; the final answer is full size.
                 const next = items[index + 1];
-                const note = !!next && (next.kind === "plan" || next.kind === "permission" || (next.kind === "activity" && !next.id.startsWith("done-")));
+                const note = !!next && (next.kind === "plan" || next.kind === "permission");
                 // The agent's last "NEXT: a | b | c" line becomes the "What next?" buttons; it isn't shown as text.
                 const shown = item.text.replace(/(?:^|\n)[ \t>*_]*NEXT\s*[:：][^\n]*\s*$/, "").trimEnd();
                 if (note) return <Message key={item.id} role="assistant" className={s.note}><Markdown text={shown} /></Message>;
@@ -532,19 +528,10 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
               }
               case "plan":
                 return <PlanCard key={item.id} title={item.plan.title} steps={item.plan.steps} statusLabels={t.work.planStatus} />;
-              case "activity": {
-                if (item.id.startsWith("done-")) return <ActivityLine key={item.id} t={t} text={item.text} details={item.details} />;
-                const previous = items[index - 1];
-                if (previous?.kind === "activity" && !previous.id.startsWith("done-")) return null;
-                const group = [];
-                for (const entry of items.slice(index)) {
-                  if (entry.kind !== "activity" || entry.id.startsWith("done-")) break;
-                  group.push(entry);
-                }
-                return <details key={item.id} className={s.activity}><summary>{language === "ar" ? "النشاط" : "Activity"} ({group.length})</summary>
-                  {group.map((entry) => <ActivityLine key={entry.id} t={t} text={entry.text} details={entry.details} />)}
-                </details>;
-              }
+              case "activity":
+                // The only line left is the quiet "Finished." marker; per-file and command
+                // activity isn't shown in the chat (the Deliverables and Rewind views cover it).
+                return <ActivityLine key={item.id} t={t} text={item.text} />;
               case "permission": {
                 if (item.answer === undefined) return null;
                 const ev = item.event;
