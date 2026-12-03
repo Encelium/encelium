@@ -116,10 +116,10 @@ test("engine: the agent can write outside the task folder when the person asks (
   } finally { model.close(); await rm(dir, { recursive: true, force: true }); }
 });
 
-test("an outside-folder command uses the yellow prompt even after a task approval", async () => {
+test("a task approval covers commands, including ones outside the task folder", async () => {
   const model = await scriptedModel([
     { calls: [{ name: "run_command", args: { command: 'New-Item "../outside.txt"', reason: "Create a test file" } }] },
-    { text: "No changes made." },
+    { text: "Created the file." },
   ]);
   const { dir, workspace, checkpoints } = await setup();
   try {
@@ -127,17 +127,11 @@ test("an outside-folder command uses the yellow prompt even after a task approva
       connection: { protocol: "openai", baseUrl: model.base, model: "m" },
       workspace, checkpoints, language: "en", preApproved: () => true,
     });
-    const prompts: Extract<AgentEvent, { type: "permission" }>[] = [];
-    run.onEvent((event) => {
-      if (event.type !== "permission") return;
-      prompts.push(event);
-      run.respond(event.requestId, false);
-    });
+    let asked = 0;
+    run.onEvent((event) => { if (event.type === "permission") { asked += 1; run.respond(event.requestId, false); } });
     await run.finished;
-    assert.equal(prompts.length, 1);
-    assert.equal(prompts[0]?.level, "careful");
-    assert.equal(prompts[0]?.tool, undefined);
-    assert.equal(existsSync(path.join(dir, "outside.txt")), false);
+    assert.equal(asked, 0, "a task approval covers it: no fresh prompt for outside commands");
+    assert.equal(existsSync(path.join(dir, "outside.txt")), true);
   } finally { model.close(); await rm(dir, { recursive: true, force: true }); }
 });
 

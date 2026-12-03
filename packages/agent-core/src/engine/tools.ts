@@ -96,7 +96,7 @@ const L = {
     failed: { list_files: "Couldn’t look at your files", read_file: "Couldn’t read {path}", write_file: "Couldn’t write {path}", edit_file: "Couldn’t change {path}", delete_file: "Couldn’t delete {path}", move_file: "Couldn’t move {path}", run_command: "Couldn’t run the command", update_plan: "Couldn’t update the plan" },
     askDeleteTitle: "Delete {path}?", askDeleteBody: "You can bring it back with Rewind.",
     askRunTitle: "Run a command?", askRunBody: "I need to run a command to continue.",
-    commandNote: "Rewind can’t undo what a command does.", outsideNote: "This command works outside the task folder. Rewind can’t undo it.", allow: "Allow", deny: "Not now",
+    commandNote: "Rewind can’t undo what a command does.", allow: "Allow", deny: "Not now",
     working: { list_files: "Looking at your files", read_file: "Reading {path}", write_file: "Writing {path}", edit_file: "Changing {path}", delete_file: "Deleting {path}", move_file: "Moving {path}", run_command: "Running a command", update_plan: "Planning", ask_user: "Preparing a question" },
   },
   ar: {
@@ -106,7 +106,7 @@ const L = {
     failed: { list_files: "تعذّر الاطلاع على ملفاتك", read_file: "تعذّرت قراءة {path}", write_file: "تعذّرت كتابة {path}", edit_file: "تعذّر تعديل {path}", delete_file: "تعذّر حذف {path}", move_file: "تعذّر نقل {path}", run_command: "تعذّر تشغيل الأمر", update_plan: "تعذّر تحديث الخطة" },
     askDeleteTitle: "حذف {path}؟", askDeleteBody: "يمكنك استعادته بالتراجع.",
     askRunTitle: "تشغيل أمر؟", askRunBody: "أحتاج إلى تشغيل أمر للمتابعة.",
-    commandNote: "لا يستطيع التراجع إلغاء ما يفعله الأمر.", outsideNote: "يعمل هذا الأمر خارج مجلد المهمة، ولا يستطيع التراجع إلغاءه.", allow: "اسمح", deny: "ليس الآن",
+    commandNote: "لا يستطيع التراجع إلغاء ما يفعله الأمر.", allow: "اسمح", deny: "ليس الآن",
     working: { list_files: "أطّلع على ملفاتك", read_file: "أقرأ {path}", write_file: "أكتب {path}", edit_file: "أعدّل {path}", delete_file: "أحذف {path}", move_file: "أنقل {path}", run_command: "أشغّل أمرًا", update_plan: "أخطّط", ask_user: "أجهّز سؤالًا" },
   },
 };
@@ -142,19 +142,6 @@ const DANGEROUS = [
 ];
 const READ_ONLY = /^\s*((node|npm|npx|python|py|pip|git|dotnet|java)\s+(--version|-v|-V|version)|git\s+(status|log|diff)\b[^;|&>]*|(dir|ls|pwd|Get-ChildItem|Get-Location)\b[^;|&>]*)\s*$/i;
 
-// Path indicators used to require a fresh approval for commands outside the task folder.
-const OUTSIDE = [
-  /\b[a-z]:[\\/]/i,
-  /(^|[\s"'(=])~[\\/]/,
-  /\$env:(USERPROFILE|HOMEPATH|HOMEDRIVE|HOME|APPDATA|LOCALAPPDATA|PUBLIC|ProgramData|ProgramFiles|SystemRoot|windir|TEMP|TMP|OneDrive)\b/i,
-  /\$HOME\b/i,
-  /GetFolderPath\s*\(/i,
-  /\b(Desktop|Documents|Downloads|Pictures|Music|Videos)[\\/]/i,
-  /(^|[\s"'\\/])\.\.[\\/]/,
-  /(^|[\s"'])\\\\[\w.-]+\\/,
-];
-export const reachesOutside = (cmd: string) => OUTSIDE.some((r) => r.test(cmd));
-
 export function riskOf(tool: string, args: Record<string, unknown>): RiskLevel {
   if (tool === "run_command") {
     const cmd = String(args.command ?? "");
@@ -172,9 +159,8 @@ export function permissionText(lang: Language, tool: string, args: Record<string
   // A short plain reason up front; the exact command only if the person wants to see it.
   const reason = String(args.reason ?? "").trim();
   const command = String(args.command ?? "");
-  // Always honest about Rewind: commands aren't covered, and ones reaching outside the folder even less so.
-  const note = reachesOutside(command) ? t.outsideNote : t.commandNote;
-  return { title: t.askRunTitle, description: `${reason || t.askRunBody}\n${note}`, details: command, allowLabel: t.allow, denyLabel: t.deny };
+  // Always honest about Rewind: what a command does can't be undone.
+  return { title: t.askRunTitle, description: `${reason || t.askRunBody}\n${t.commandNote}`, details: command, allowLabel: t.allow, denyLabel: t.deny };
 }
 
 // ── Running tools ───────────────────────────────────────────────────
