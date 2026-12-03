@@ -116,6 +116,31 @@ test("engine: the agent can write outside the task folder when the person asks (
   } finally { model.close(); await rm(dir, { recursive: true, force: true }); }
 });
 
+test("an outside-folder command uses the yellow prompt even after a task approval", async () => {
+  const model = await scriptedModel([
+    { calls: [{ name: "run_command", args: { command: 'New-Item "../outside.txt"', reason: "Create a test file" } }] },
+    { text: "No changes made." },
+  ]);
+  const { dir, workspace, checkpoints } = await setup();
+  try {
+    const run = new AgentSession("Create the file", {
+      connection: { protocol: "openai", baseUrl: model.base, model: "m" },
+      workspace, checkpoints, language: "en", preApproved: () => true,
+    });
+    const prompts: Extract<AgentEvent, { type: "permission" }>[] = [];
+    run.onEvent((event) => {
+      if (event.type !== "permission") return;
+      prompts.push(event);
+      run.respond(event.requestId, false);
+    });
+    await run.finished;
+    assert.equal(prompts.length, 1);
+    assert.equal(prompts[0]?.level, "careful");
+    assert.equal(prompts[0]?.tool, undefined);
+    assert.equal(existsSync(path.join(dir, "outside.txt")), false);
+  } finally { model.close(); await rm(dir, { recursive: true, force: true }); }
+});
+
 test("engine: stop() ends the run with an honest message", async () => {
   const model = await scriptedModel([{ calls: [{ name: "run_command", args: { command: "Write-Output 1", reason: "r" } }] }]);
   const { dir, workspace, checkpoints } = await setup();
@@ -214,12 +239,12 @@ test("moving a file can be rewound, even without keeping a copy", async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-test("commands that reach outside the task folder are risky", async () => {
+test("an outside location alone does not make a command destructive", async () => {
   const { riskOf } = await import("../src/engine/tools.ts");
   const r = (command: string) => riskOf("run_command", { command });
-  assert.equal(r(String.raw`Set-Content "$env:USERPROFILE\Desktop\hello.txt" (Get-Date)`), "risky");
-  assert.equal(r(String.raw`New-Item C:\Users\me\Desktop\a.txt`), "risky");
-  assert.equal(r(String.raw`Copy-Item a.txt ..\b.txt`), "risky");
+  assert.equal(r(String.raw`Set-Content "$env:USERPROFILE\Desktop\hello.txt" (Get-Date)`), "careful");
+  assert.equal(r(String.raw`New-Item C:\Users\me\Desktop\a.txt`), "careful");
+  assert.equal(r(String.raw`Copy-Item a.txt ..\b.txt`), "careful");
   assert.equal(r(`node build.js`), "careful");
   assert.equal(r(`Get-ChildItem`), "safe");
 });

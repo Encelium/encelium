@@ -6,7 +6,7 @@ import type { ChatMessage, ContentPart, ModelConnection, ToolCall } from "../pro
 import type { AgentEvent, AgentRun, Language } from "./events.ts";
 import type { Checkpoints } from "./checkpoints.ts";
 import type { Workspace } from "./workspace.ts";
-import { TOOLS, checkpointLabel, failureActivity, permissionText, riskOf, runTool, workingText } from "./tools.ts";
+import { TOOLS, checkpointLabel, failureActivity, permissionText, reachesOutside, riskOf, runTool, workingText } from "./tools.ts";
 
 export interface SessionOptions {
   /** "Allow for this task": careful requests from these tools run without asking. Risky ones always ask. */
@@ -198,8 +198,10 @@ export class AgentSession implements AgentRun {
           if (signal.aborted) throw new DOMException("stopped", "AbortError");
 
           const risk = riskOf(call.name, args);
-          if (risk !== "safe" && !(risk === "careful" && this.opts.preApproved?.(call.name))) {
-            const allowed = await this.ask({ level: risk, ...permissionText(language, call.name, args), ...(risk === "careful" ? { tool: call.name } : {}) });
+          const canRemember = risk === "careful"
+            && (call.name !== "run_command" || !reachesOutside(String(args.command ?? "")));
+          if (risk !== "safe" && !(canRemember && this.opts.preApproved?.(call.name))) {
+            const allowed = await this.ask({ level: risk, ...permissionText(language, call.name, args), ...(canRemember ? { tool: call.name } : {}) });
             if (!allowed) {
               if (signal.aborted) throw new DOMException("stopped", "AbortError");
               this.messages.push({ role: "tool", toolCallId: call.id, content: DENIED, isError: true });

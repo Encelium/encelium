@@ -142,8 +142,7 @@ const DANGEROUS = [
 ];
 const READ_ONLY = /^\s*((node|npm|npx|python|py|pip|git|dotnet|java)\s+(--version|-v|-V|version)|git\s+(status|log|diff)\b[^;|&>]*|(dir|ls|pwd|Get-ChildItem|Get-Location)\b[^;|&>]*)\s*$/i;
 
-// Commands that reach outside the task folder (a drive path, the user's folders, "..\"). Rewind
-// only covers the task folder, so these get the strongest warning.
+// Path indicators used to require a fresh approval for commands outside the task folder.
 const OUTSIDE = [
   /\b[a-z]:[\\/]/i,
   /(^|[\s"'(=])~[\\/]/,
@@ -161,7 +160,7 @@ export function riskOf(tool: string, args: Record<string, unknown>): RiskLevel {
     const cmd = String(args.command ?? "");
     if (DANGEROUS.some((r) => r.test(cmd))) return "risky";
     if (READ_ONLY.test(cmd)) return "safe";
-    return reachesOutside(cmd) ? "risky" : "careful";
+    return "careful";
   }
   if (tool === "delete_file") return "careful";
   return "safe"; // reading, planning, and rewindable file changes inside the task folder
