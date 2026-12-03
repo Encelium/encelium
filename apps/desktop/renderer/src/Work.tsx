@@ -127,6 +127,8 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
   const workRef = useRef<HTMLElement>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [status, setStatus] = useState<Status | null>(null);
+  // The first message's run shows no live status text (later messages show it as usual).
+  const [quietStatus, setQuietStatus] = useState(false);
   const [running, setRunning] = useState(false);
   const [checkpoints, setCheckpoints] = useState<Checkpoint[]>([]);
   const [inspection, setInspection] = useState<{ id: string; files: string[]; file?: string; before?: string | null; current?: string | null } | null>(null);
@@ -290,6 +292,7 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
     else apply({ type: "user", text, attachments: files?.length ? files.map((f) => f.name) : undefined, pointed: point?.label }, n);
     setRunning(true);
     setStatus(null);
+    setQuietStatus(n === 1);
     stuck.current = true;
     const run = engine.start(text, { language, folder: firstRun.current ? folder : undefined, folderName: firstRun.current ? folderName : undefined, attachments: files, check, retry, pointed: point, detail });
     firstRun.current = false;
@@ -336,6 +339,7 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
           runRef.current = live;
           unsubRef.current = live.onEvent((e) => apply(e, Math.max(counter.current, 1), true));
           setRunning(true);
+          setQuietStatus(counter.current <= 1);
           setStatus({ phase: "thinking", text: t.work.stillWorking });
           return;
         }
@@ -618,7 +622,7 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
               else { setDraft((text) => text.startsWith(variantRequest(language)) ? text : variantRequest(language) + text); setFocusRequest((value) => value + 1); }
             }}>{hasVariants ? (language === "ar" ? "قارن التصميمين" : "Compare designs") : (language === "ar" ? "جرّب تصميمين" : "Try two designs")}</Button>
           </div>}
-          {status && (
+          {status && !quietStatus && (
             <div className={s.status} role="status">
               <StatusIcon status={status.phase} label={status.text} size={20} />
               <span dir="auto">{status.text}</span>
