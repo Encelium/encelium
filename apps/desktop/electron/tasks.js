@@ -3,7 +3,7 @@
 import { app, dialog, ipcMain, net, protocol, shell, BrowserWindow } from "electron";
 import { randomUUID } from "node:crypto";
 import { existsSync, watch } from "node:fs";
-import { appendFile, link, lstat, mkdir, readFile, readdir, realpath, rm, stat, unlink, writeFile } from "node:fs/promises";
+import { appendFile, copyFile, link, lstat, mkdir, readFile, readdir, realpath, rm, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { Checkpoints, Workspace, fallbackFolderName } from "@encelium/agent-core";
@@ -234,7 +234,12 @@ function registerPreview() {
       // "@before/<point>/<path>": the file as it was at that Rewind point (for before/after).
       const before = rel.match(/^@before\/([\w-]+)\/(.*)$/);
       if (before) rel = before[2] || "index.html";
-      const file = await task.workspace.resolve(rel); // refuses anything outside the task folder
+      const file = await task.workspace.resolve(rel);
+      const within = (root, target) => {
+        const relative = path.relative(root, target);
+        return relative && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+      };
+      if (!within(task.workspace.root, file)) return new Response("Not found", { status: 404 });
       const type = MIME[path.extname(file).toLowerCase()] ?? "application/octet-stream";
       const headers = { "content-type": type, "cache-control": "no-store" };
       let source = file;
@@ -247,6 +252,12 @@ function registerPreview() {
         }
         if (saved?.content !== undefined) return new Response(Buffer.from(saved.content, "base64"), { headers });
         if (saved?.movedTo) source = saved.movedTo;
+      }
+      const actualSource = await realpath(source);
+      if (!within(await realpath(task.workspace.root), actualSource)) return new Response("Not found", { status: 404 });
+      source = actualSource;
+      if (url.searchParams.has("thumbnail")) {
+        headers["content-security-policy"] = "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'; sandbox";
       }
       // "Point at it": the page gets a small picker (highlight on hover, report the clicked part).
       if (url.searchParams.has("encelium-pick") && /^text\/html/.test(type)) {
@@ -440,6 +451,21 @@ export async function initTasks() {
     if (!task) return;
     const file = await task.workspace.resolve(String(rel ?? "")).catch(() => null);
     if (file) shell.showItemInFolder(file);
+  });
+  ipcMain.handle("files:export", async (event, { taskId, path: rel }) => {
+    const task = await getTask(taskId);
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (!task || !window || typeof rel !== "string") return "failed";
+    try {
+      const root = await realpath(task.workspace.root);
+      const source = await realpath(path.resolve(root, rel));
+      const relative = path.relative(root, source);
+      if (!relative || path.isAbsolute(relative) || relative === ".." || relative.startsWith(`..${path.sep}`) || !(await stat(source)).isFile()) return "failed";
+      const result = await dialog.showSaveDialog(window, { defaultPath: path.join(app.getPath("downloads"), path.basename(source)) });
+      if (result.canceled || !result.filePath) return "canceled";
+      await copyFile(source, result.filePath);
+      return "saved";
+    } catch { return "failed"; }
   });
 }
 

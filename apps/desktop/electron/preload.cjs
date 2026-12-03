@@ -53,6 +53,7 @@ contextBridge.exposeInMainWorld("encelium", {
     applyBulk: (input) => ipcRenderer.invoke("bulk:apply", input),
     readFile: (input) => ipcRenderer.invoke("files:read", input),
     showFile: (input) => ipcRenderer.invoke("files:show", input),
+    exportFile: (input) => ipcRenderer.invoke("files:export", input),
     saveZip: (input) => ipcRenderer.invoke("files:zip", input),
     onFilesChanged: (callback) => {
       const handler = (_event, taskId) => callback(taskId);

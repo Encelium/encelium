@@ -7,6 +7,7 @@ import { MoonHero } from "./hero/MoonHero";
 import { CheckToggle, useCheckResult } from "./CheckToggle";
 import { SmartActions } from "./SmartActions";
 import { Today } from "./Today";
+import { FirstProject, ResultsGallery, variantRequest } from "./ResultStudio";
 import { RecipeCard, RecipesDialog, type RecipeStart } from "./Recipes";
 import { RECIPES, type Recipe } from "./recipeList";
 import type { Language } from "./bridge";
@@ -66,7 +67,7 @@ export function Home({ t, onSubmit, onNotice, theme, language, onOpenTask, compa
           {!compact && <MoonHero className={s.moon} theme={theme} active={draft.trim().length > 0} />}
         </div>
 
-        {!draft.trim() && <SmartActions t={t} files={files.files} onPick={(text) => { setDraft(text); setFocusRequest((n) => n + 1); }} />}
+        {!draft.trim() && <SmartActions t={t} language={language} files={files.files} onPick={(text) => { setDraft(text); setFocusRequest((n) => n + 1); }} />}
         <Composer
           className={s.composer}
           placeholder={t.composerPlaceholder}
@@ -94,6 +95,11 @@ export function Home({ t, onSubmit, onNotice, theme, language, onOpenTask, compa
         />
 
         {modelLabel && <button type="button" className={s.allRecipes} onClick={onOpenModel}>{language === "ar" ? "النموذج" : "Model"} <b dir="auto">{modelLabel}</b></button>}
+        {!compact && <FirstProject language={language} onStart={(request) => { setDraft(request); setFocusRequest((n) => n + 1); }} />}
+        {!compact && <button type="button" className={s.allRecipes} onClick={() => {
+          setDraft((text) => text.startsWith(variantRequest(language)) ? text : variantRequest(language) + text);
+          setFocusRequest((n) => n + 1);
+        }}>{language === "ar" ? "جرّب تصميمين" : "Try two designs"}</button>}
         {(folder || pins.length > 0) && (
           <section className={s.recipes} aria-label={language === "ar" ? "المشاريع المثبتة" : "Pinned projects"}>
             {folder && !pins.some((pin) => pin.path === folder.path) && (
@@ -144,6 +150,7 @@ export function Home({ t, onSubmit, onNotice, theme, language, onOpenTask, compa
           onNotice={onNotice}
         />
 
+        {onOpenTask && bridge.tasks && !compact && <ResultsGallery language={language} onOpen={onOpenTask} />}
         {onOpenTask && bridge.tasks && <Today t={t} onOpenTask={onOpenTask} />}
         <p className={s.privacy}>
           <Icon name="lock" size={14} />

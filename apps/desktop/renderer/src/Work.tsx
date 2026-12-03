@@ -5,6 +5,7 @@ import {
 } from "@encelium/ui";
 import { bridge, type Attachment, type Language, type StoredEvent } from "./bridge";
 import { useAttachments } from "./useAttachments";
+import { VariantsDialog, previewUrl, variantPages, variantRequest } from "./ResultStudio";
 import { FilesPanel } from "./FilesPanel";
 import { useRememberedNumber } from "./useLayout";
 import { Splitter } from "./Splitter";
@@ -149,6 +150,11 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
     setOfferPerDay(usage?.offer?.signIn ? usage.offer.perDay : null);
   }, []);
   const [page, setPage] = useState<string | null>(null);
+  const [hasVariants, setHasVariants] = useState(false);
+  const [variantsOpen, setVariantsOpen] = useState(false);
+  const [preferredPage, setPreferredPage] = useState<string | null>(() => {
+    try { return localStorage.getItem(`encelium-preferred-design:${taskId}`); } catch { return null; }
+  });
   const [pageVersion, setPageVersion] = useState(0);
   const [comparing, setComparing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -352,17 +358,27 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
   useEffect(() => {
     if (!bridge.tasks) return;
     const tasks = bridge.tasks;
+    let live = true;
+    let revision = 0;
     const refresh = async () => {
-      const found = await tasks.findPreview({ taskId });
+      const currentRevision = ++revision;
+      const [defaultPage, files] = await Promise.all([tasks.findPreview({ taskId }), tasks.listFiles({ taskId })]);
+      if (!live || currentRevision !== revision) return;
+      const pages = new Set(files.map((file) => file.path));
+      const both = variantPages.every((file) => pages.has(file));
+      setHasVariants(both);
+      const found = preferredPage && pages.has(preferredPage) && /\.html?$/i.test(preferredPage) ? preferredPage : defaultPage ?? (both ? variantPages[0] : null);
       setPage(found);
       setPageVersion((v) => v + 1);
       if (found && !hadPage.current) setTab("preview"); // first time there's something to see
       if (!found) setTab((current) => (current === "preview" ? "files" : current)); // the page went away
       hadPage.current = !!found;
     };
-    refresh();
-    return tasks.onFilesChanged((id) => { if (id === taskId) refresh(); });
-  }, [taskId]);
+    const update = () => { void refresh().catch(() => {}); };
+    update();
+    const off = tasks.onFilesChanged((id) => { if (id === taskId) update(); });
+    return () => { live = false; off(); };
+  }, [taskId, preferredPage]);
 
   const answer = (item: Extract<Item, { kind: "permission" }>, allowed: boolean, remember = false) => {
     setItems((prev) => prev.map((i) => (i.id === item.id && i.kind === "permission" ? { ...i, answer: allowed, remember } : i)));
@@ -608,6 +624,12 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
         </div>
 
         <div className={s.footer}>
+          {!running && <div>
+            <Button variant="ghost" size="sm" onClick={() => {
+              if (hasVariants) setVariantsOpen(true);
+              else { setDraft((text) => text.startsWith(variantRequest(language)) ? text : variantRequest(language) + text); setFocusRequest((value) => value + 1); }
+            }}>{hasVariants ? (language === "ar" ? "قارن التصميمين" : "Compare designs") : (language === "ar" ? "جرّب تصميمين" : "Try two designs")}</Button>
+          </div>}
           {status && (
             <div className={s.status} role="status">
               <StatusIcon status={status.phase} label={status.text} size={20} />
@@ -637,7 +659,7 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
               <Button variant="secondary" size="sm" icon="close" onClick={() => runRef.current?.stop()}>{t.work.stop}</Button>
             </div>
           )}
-          {!draft.trim() && <SmartActions t={t} files={files.files} onPick={(text) => { setDraft(text); setFocusRequest((x) => x + 1); }} />}
+          {!draft.trim() && <SmartActions t={t} language={language} files={files.files} onPick={(text) => { setDraft(text); setFocusRequest((x) => x + 1); }} />}
           {pointed && (
             <div className={s.queued}>
               <span className={s.pointChip}>
@@ -694,7 +716,7 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
             options={[
               // No page to preview: no Preview tab, rather than an empty panel.
               ...(page && bridge.tasks ? [{ value: "preview" as const, label: t.work.tabPreview }] : []),
-              { value: "files", label: t.work.tabFiles },
+              { value: "files", label: language === "ar" ? "النتائج" : "Deliverables" },
               { value: "rewind", label: t.work.tabRewind },
             ]}
           />
@@ -702,7 +724,12 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
         </div>
         <div key={tab} className={`${s.panelBody} ${s.tabBody}`}>
           {tab === "files" && bridge.tasks ? (
-            <FilesPanel t={t} taskId={taskId} version={pageVersion} onNotice={setNotice} openRequest={fileToOpen} />
+            <FilesPanel t={t} language={language} taskId={taskId} version={pageVersion} onNotice={setNotice} openRequest={fileToOpen} onPreview={(file) => {
+              setPreferredPage(file);
+              setPage(file);
+              setTab("preview");
+              setComparing(false);
+            }} />
           ) : tab === "preview" || tab === "files" ? (
             page && bridge.tasks ? (
               <div className={s.preview}>
@@ -738,7 +765,7 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
                   key={`${pageVersion}-${picking}`}
                   className={[s.frame, picking ? s.framePicking : ""].filter(Boolean).join(" ")}
                   title={t.work.previewTitle}
-                  src={`encelium-preview://${taskId}/${page}${picking ? "?encelium-pick=1" : ""}`}
+                  src={previewUrl(taskId, page) + (picking ? "?encelium-pick=1" : "")}
                   sandbox="allow-scripts allow-forms allow-modals"
                 />
                 )}
@@ -797,6 +824,14 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
         </div>
       )}
 
+      <VariantsDialog taskId={taskId} language={language} version={pageVersion} open={variantsOpen && hasVariants}
+        onClose={() => setVariantsOpen(false)} onChoose={(file) => {
+          setPreferredPage(file);
+          try { localStorage.setItem(`encelium-preferred-design:${taskId}`, file); } catch { /* keep it for this session */ }
+          setTab("preview");
+          setComparing(false);
+          panel.onOpen();
+        }} />
       <SignInDialog
         t={t}
         open={signinOpen}

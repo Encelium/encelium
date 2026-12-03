@@ -80,6 +80,7 @@ export interface TasksBridge {
   applyBulk(input: { token: string; selected: string[] }): Promise<{ moved: number; skipped: string[] }>;
   readFile(input: { taskId: string; path: string }): Promise<FileView>;
   showFile(input: { taskId: string; path: string }): Promise<void>;
+  exportFile(input: { taskId: string; path: string }): Promise<"saved" | "failed" | "canceled">;
   saveZip(input: { taskId: string }): Promise<{ ok: true; path: string; count: number } | { ok: false; reason: "canceled" | "empty" | "too-big" | "too-many" | "missing" | "failed" }>;
   onFilesChanged(callback: (taskId: string) => void): () => void;
 }

@@ -1,4 +1,4 @@
-import type { Attachment } from "./bridge";
+import type { Attachment, Language } from "./bridge";
 import type { Strings } from "./i18n";
 import s from "./SmartActions.module.css";
 
@@ -16,15 +16,19 @@ function kindOf(name: string, kind: Attachment["kind"]): Kind {
  * Attached a file but haven't typed yet? A few ready requests for that kind of file.
  * Clicking one fills the message box (nothing is sent until the person sends it).
  */
-export function SmartActions({ t, files, onPick }: { t: Strings; files: Attachment[]; onPick: (text: string) => void }) {
+export function SmartActions({ t, language, files, onPick }: { t: Strings; language: Language; files: Attachment[]; onPick: (text: string) => void }) {
   if (!files.length) return null;
   const kinds = new Set(files.map((f) => kindOf(f.name, f.kind)));
   const kind: Kind = kinds.size === 1 ? [...kinds][0]! : "other";
-  const actions = t.smart[kind];
+  const ar = language === "ar";
+  const draft = ar
+    ? "حوّل الصورة المرفقة إلى مسودة ويب قابلة للتعديل. أنشئ index.html محليًا وحافظ على تنظيم العناصر الظاهر في الصورة، ثم افتح المعاينة."
+    : "Turn the attached screenshot or sketch into an editable web draft. Create a local index.html, preserve the layout shown in the image, and show it in Preview.";
+  const actions = kind === "image" ? [draft, ...t.smart.image] : t.smart[kind];
   return (
     <div className={s.row}>
       {actions.map((a) => (
-        <button key={a} type="button" className={s.chip} dir="auto" onClick={() => onPick(a)}>{a}</button>
+          <button key={a} type="button" className={s.chip} dir="auto" onClick={() => onPick(a)}>{a === draft ? (ar ? "حوّل الصورة إلى مسودة" : "Turn image into a web draft") : a}</button>
       ))}
     </div>
   );

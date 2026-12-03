@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button, Icon } from "@encelium/ui";
-import { bridge, type FileView, type TaskFile } from "./bridge";
+import { bridge, type FileView, type Language, type TaskFile } from "./bridge";
 import type { Strings } from "./i18n";
 import s from "./FilesPanel.module.css";
 
@@ -13,8 +13,16 @@ function sizeText(bytes: number, t: Strings) {
 }
 
 /** The task folder's files, and a read-only look inside one. Never runs anything. */
-export function FilesPanel({ t, taskId, version, onNotice, openRequest }: { t: Strings; taskId: string; version: number; onNotice: (message: string) => void; /** Open this file (bump `n` to ask again). */ openRequest?: { path: string; n: number } | null }) {
+export function FilesPanel({ t, taskId, version, onNotice, openRequest, language = "en", onPreview }: { t: Strings; taskId: string; version: number; onNotice: (message: string) => void; openRequest?: { path: string; n: number } | null; language?: Language; onPreview?: (page: string) => void }) {
   const tasks = bridge.tasks;
+  const ar = language === "ar";
+  const groups = [
+    { label: ar ? "صفحات الويب" : "Web pages", matches: (file: string) => /\.html?$/i.test(file) },
+    { label: ar ? "الصور" : "Images", matches: (file: string) => IMAGE.test(file) },
+    { label: ar ? "المستندات والبيانات" : "Documents and data", matches: (file: string) => /\.(pdf|docx?|xlsx?|csv|txt|md|json|pptx?)$/i.test(file) },
+    { label: ar ? "ملفات مضغوطة" : "Archives", matches: (file: string) => /\.(zip|7z|rar|tar|gz)$/i.test(file) },
+  ];
+  const buckets = [...groups.map(({ label }) => ({ label, items: [] as TaskFile[] })), { label: ar ? "ملفات أخرى" : "Other files", items: [] as TaskFile[] }];
   const [zipping, setZipping] = useState(false);
   const saveZip = async () => {
     if (!tasks || zipping) return;
@@ -25,6 +33,16 @@ export function FilesPanel({ t, taskId, version, onNotice, openRequest }: { t: S
     else if (result.reason !== "canceled") onNotice(t.files.zipErrors[result.reason]);
   };
   const [files, setFiles] = useState<TaskFile[] | null>(null);
+  for (const file of files ?? []) {
+    const index = groups.findIndex((group) => group.matches(file.path));
+    buckets[index === -1 ? groups.length : index]!.items.push(file);
+  }
+  const exportFile = async (file: string) => {
+    if (!tasks) return;
+    const result = await tasks.exportFile({ taskId, path: file }).catch(() => "failed");
+    if (result === "saved") onNotice(ar ? "تم تصدير الملف." : "File exported.");
+    if (result === "failed") onNotice(ar ? "تعذّر تصدير الملف." : "Couldn’t export the file.");
+  };
   const [open, setOpen] = useState<string | null>(openRequest?.path ?? null);
   const [view, setView] = useState<FileView | null>(null);
   useEffect(() => { if (openRequest) setOpen(openRequest.path); }, [openRequest]);
@@ -51,6 +69,7 @@ export function FilesPanel({ t, taskId, version, onNotice, openRequest }: { t: S
         <div className={s.bar}>
           <Button variant="ghost" size="sm" icon="arrowRight" className={s.back} onClick={() => setOpen(null)}>{t.files.back}</Button>
           <span className={s.name} dir="ltr" title={open}>{open}</span>
+          <Button variant="ghost" size="sm" icon="download" onClick={() => void exportFile(open)}>{ar ? "تصدير" : "Export"}</Button>
           <Button variant="ghost" size="sm" icon="folder" onClick={() => tasks.showFile({ taskId, path: open })}>{t.files.showInFolder}</Button>
         </div>
         <div className={s.content}>
@@ -78,12 +97,14 @@ export function FilesPanel({ t, taskId, version, onNotice, openRequest }: { t: S
           <p>{t.files.empty}</p>
         </div>
       ) : (
+        buckets.filter((group) => group.items.length).map((group) => <section key={group.label}>
+        <h3 className={s.groupTitle}>{group.label}</h3>
         <ul className={s.items}>
-          {files?.map((f) => {
+          {group.items.map((f) => {
             const slash = f.path.lastIndexOf("/");
             return (
-              <li key={f.path}>
-                <button type="button" className={s.item} onClick={() => setOpen(f.path)}>
+              <li key={f.path} className={s.deliverable}>
+                <button type="button" className={s.item} onClick={() => /\.html?$/i.test(f.path) && onPreview ? onPreview(f.path) : setOpen(f.path)}>
                   <Icon name={IMAGE.test(f.path) ? "image" : "file"} size={16} />
                   <span className={s.path} dir="ltr">
                     {slash > 0 && <span className={s.dir}>{f.path.slice(0, slash + 1)}</span>}
@@ -91,10 +112,12 @@ export function FilesPanel({ t, taskId, version, onNotice, openRequest }: { t: S
                   </span>
                   <span className={s.size}>{sizeText(f.size, t)}</span>
                 </button>
+                <Button size="sm" variant="ghost" icon="download" onClick={() => void exportFile(f.path)}>{ar ? "تصدير" : "Export"}</Button>
               </li>
             );
           })}
         </ul>
+        </section>)
       )}
     </div>
   );
