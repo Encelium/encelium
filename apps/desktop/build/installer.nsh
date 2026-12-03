@@ -53,19 +53,79 @@
   !macroend
 !endif
 
-# The uninstaller: a copy installed for everyone needs admin rights to remove.
+# The uninstaller. Two things used to leave the folder behind in Program Files:
+#  1. A running app keeps its files locked (the exe, the dlls, the .pak files), so deleting
+#     them fails. The app is closed first, whatever kind of uninstall this is.
+#  2. The uninstaller exe itself sits in the install folder and can't delete its own file
+#     while running. The elevated pass therefore hands the work to a temporary copy and
+#     quits; the folder is then free to be removed completely.
 !macro customUnInit
+  # Close the app first. /T takes its child processes with it; failing quietly (it wasn't
+  # running) is fine. A moment's wait for Windows to let go of the files.
+  nsExec::Exec 'taskkill /F /T /IM "${APP_EXECUTABLE_FILENAME}"'
+  Pop $R9
+  Sleep 800
+
   ${GetParameters} $R0
   ClearErrors
   ${GetOptions} $R0 "/allusers" $R1
   ${IfNot} ${Errors}
-    ${IfNot} ${UAC_IsAdmin}
-      # Ask once for permission, then run the real uninstall quietly (the "Are you sure?" was already shown).
+    ${If} $EXEDIR == $INSTDIR
+      # Still the copy inside the install folder (re-launched by the elevation step below):
+      # hand the work to a temporary copy and stop. That copy finishes the removal, and the
+      # folder — this file included — can be deleted completely.
+      StrCpy $R2 "$TEMP\enc-uninstall.exe"
       ClearErrors
-      ExecShellWait "runas" "$EXEPATH" '/allusers /S _?=$INSTDIR'
+      CopyFiles /SILENT "$EXEPATH" "$R2"
+      ${IfNot} ${Errors}
+        Exec '"$R2" /allusers /S _?=$INSTDIR'
+        Quit
+      ${EndIf}
+      # (A failed copy falls through and uninstalls from here; the folder is left behind.)
+    ${EndIf}
+    ${IfNot} ${UAC_IsAdmin}
+      # Rare: an everyone-uninstall without admin rights. Ask once; the elevated copy hops
+      # out to a temporary file above and does the work.
+      ExecShell "runas" "$EXEPATH" '/allusers /S _?=$INSTDIR'
+      ${If} $0 <= 32
+        MessageBox MB_OK "Encelium needs your permission to remove itself. Run the uninstaller again and allow it."
+      ${EndIf}
       Quit
     ${EndIf}
     StrCpy $installMode all
     SetShellVarContext all
+  ${Else}
+    # No /allusers: this is the one a person launches (Apps & features, Start menu).
+    ReadRegStr $R2 HKLM "${INSTALL_REGISTRY_KEY}" InstallLocation
+    ${If} $R2 != ""
+    ${AndIf} $INSTDIR == $R2
+      # Installed for everyone: removing it needs admin rights.
+      ${IfNot} ${UAC_IsAdmin}
+        # Run an elevated copy of this uninstaller from a temporary file (not from the
+        # install folder, which would keep it alive), then stop. The copy does everything
+        # quietly; the original quits so its file can be deleted too.
+        StrCpy $R2 "$TEMP\enc-uninstall.exe"
+        ClearErrors
+        CopyFiles /SILENT "$EXEPATH" "$R2"
+        ExecShell "runas" "$R2" '/allusers /S _?=$INSTDIR'
+        ${If} ${Errors}
+        ${OrIf} $0 <= 32
+          MessageBox MB_OK "Encelium needs your permission to remove itself. Run the uninstaller again and allow it."
+        ${EndIf}
+        Quit
+      ${EndIf}
+      StrCpy $installMode all
+      SetShellVarContext all
+    ${EndIf}
   ${EndIf}
+!macroend
+
+# After the removal: nothing of the app should be left in its folder.
+!macro customUnInstall
+  # The elevated pass runs from a temporary copy of the uninstaller; it can't delete its own
+  # file while running, so Windows removes it at the next restart (the ordinary uninstaller
+  # handles its copy the same way).
+  Delete /REBOOTOK "$EXEPATH"
+  # If a locked file survived anyway, try the folder once more now that the app is closed.
+  RMDir /r "$INSTDIR"
 !macroend
