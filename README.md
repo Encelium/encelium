@@ -21,6 +21,14 @@ of you. Every change can be rewound.
 
 ---
 
+## Install on Windows
+
+1. [Download Encelium Setup](https://github.com/Encelium/encelium/releases/download/v0.1.0/Encelium-Setup-0.1.0.exe) on a 64-bit Windows 10 or 11 PC.
+2. Run the installer and open **Encelium** from the Start menu.
+
+The installer includes the app and its runtime. You don't need Node.js, npm, Git,
+or a terminal. To use the Encelus beta model, enter your invite code in **Settings**.
+
 ## Why it exists
 
 Most AI tools speak machine: *tokens, effort, MCP endpoints, working trees.*
@@ -44,9 +52,10 @@ page, tidy folders, a small tool — without studying anything first.
 | `services/gateway` | Invite keys, quotas, tiers, sign-in offers, server-side prompts |
 | `services/auth-sim` | Python simulator for the auth flow, with an admin panel |
 
-## Run it
+## Develop from source
 
-Requires Node.js 22+.
+These commands are for contributors building from the repository. Install
+Node.js 22 or later with npm before running them.
 
 ```bash
 npm install
