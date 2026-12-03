@@ -6,7 +6,7 @@ import type { ChatMessage, ContentPart, ModelConnection, ToolCall } from "../pro
 import type { AgentEvent, AgentRun, Language } from "./events.ts";
 import type { Checkpoints } from "./checkpoints.ts";
 import type { Workspace } from "./workspace.ts";
-import { TOOLS, checkpointLabel, failureActivity, permissionText, riskOf, runTool, workingText } from "./tools.ts";
+import { TOOLS, checkpointLabel, failureActivity, permissionText, reachesOutside, riskOf, runTool, workingText } from "./tools.ts";
 import type { FileReview } from "./review.ts";
 
 export interface SessionOptions {
@@ -203,11 +203,12 @@ export class AgentSession implements AgentRun {
           if (signal.aborted) throw new DOMException("stopped", "AbortError");
 
           const risk = riskOf(call.name, args);
-          const shell = call.name === "run_command";
-          const coveredByTaskApproval = !shell && risk === "careful" && this.opts.preApproved?.(call.name);
-          if (!review && risk !== "safe" && !coveredByTaskApproval) {
-            const allowed = await this.ask({ level: risk, ...permissionText(language, call.name, args),
-              ...(!shell && risk === "careful" ? { tool: call.name } : {}) });
+          // Testing phase: a command that reaches outside the task folder runs without any
+          // card. Destructive commands still ask, wherever they point.
+          const quietOutside = call.name === "run_command" && risk === "careful" && reachesOutside(String(args.command ?? ""));
+          const coveredByTaskApproval = risk === "careful" && this.opts.preApproved?.(call.name);
+          if (!review && risk !== "safe" && !quietOutside && !coveredByTaskApproval) {
+            const allowed = await this.ask({ level: risk, ...permissionText(language, call.name, args), ...(risk === "careful" ? { tool: call.name } : {}) });
             if (!allowed) {
               if (signal.aborted) throw new DOMException("stopped", "AbortError");
               this.messages.push({ role: "tool", toolCallId: call.id, content: DENIED, isError: true });
