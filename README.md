@@ -36,7 +36,7 @@ Encelium speaks human. It is built for people who want real work done — a shop
 page, tidy folders, a small tool — without studying anything first.
 
 - **You can't break anything.** Every change is a rewind point; one click puts it back.
-- **It asks first.** Green is safe, yellow asks in plain words, red explains itself.
+- **It asks first.** Command approvals explain the action in plain words and label risky operations.
 - **Arabic is not an afterthought.** The whole app is truly right-to-left.
 - **Free, with a sign-in bonus.** Anonymous keys get a daily quota; signing in
   (Google or email) doubles it. We store your email and nothing else.

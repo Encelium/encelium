@@ -20,6 +20,7 @@ import type { FileChange } from "@encelium/agent-core/events";
 import s from "./Work.module.css";
 
 type PermissionEvent = Extract<AgentEvent, { type: "permission" }>;
+const approvalTone = (event: PermissionEvent) => event.level === "risky" ? "careful" : event.level;
 type PlanEvent = Extract<AgentEvent, { type: "plan" }>;
 
 type Item =
@@ -550,7 +551,7 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
                 return (
                   <PermissionPrompt
                     key={item.id}
-                    level={ev.level}
+                    level={approvalTone(ev)}
                     levelLabel={t.work.levels[ev.level]}
                     title={ev.title}
                     description={ev.description}
@@ -638,7 +639,7 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
           )}
           {items.filter((item): item is Extract<Item, { kind: "permission" }> => item.kind === "permission" && item.answer === undefined).map((item) => {
             const ev = item.event;
-            return <PermissionPrompt key={item.id} level={ev.level} levelLabel={t.work.levels[ev.level]} title={ev.title}
+            return <PermissionPrompt key={item.id} level={approvalTone(ev)} levelLabel={t.work.levels[ev.level]} title={ev.title}
               description={ev.description} details={ev.details} detailsLabels={{ show: t.work.showCommand, hide: t.work.hideCommand }}
               icon={ev.details ? "terminal" : undefined}
               actions={<>
