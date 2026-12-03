@@ -6,7 +6,8 @@ import type { ChatMessage, ContentPart, ModelConnection, ToolCall } from "../pro
 import type { AgentEvent, AgentRun, Language } from "./events.ts";
 import type { Checkpoints } from "./checkpoints.ts";
 import type { Workspace } from "./workspace.ts";
-import { TOOLS, checkpointLabel, failureActivity, permissionText, reachesOutside, riskOf, runTool, workingText } from "./tools.ts";
+import { TOOLS, checkpointLabel, failureActivity, permissionText, riskOf, runTool, workingText } from "./tools.ts";
+import type { FileReview } from "./review.ts";
 
 export interface SessionOptions {
   /** "Allow for this task": careful requests from these tools run without asking. Risky ones always ask. */
@@ -17,6 +18,7 @@ export interface SessionOptions {
   detail?: "full" | "short";
   connection: ModelConnection;
   workspace: Workspace;
+  review?: FileReview;
   checkpoints: Checkpoints;
   language: Language;
   /** Earlier messages in this task (follow-ups continue the conversation). */
@@ -147,7 +149,10 @@ export class AgentSession implements AgentRun {
     const { connection, workspace, checkpoints, language } = this.opts;
     const s = S[language];
     const signal = this.controller.signal;
-    const system = systemPrompt(language, workspace.root, this.opts.check !== false, this.opts.detail === "short" ? "short" : "full");
+    const review = this.opts.review;
+    const system = systemPrompt(language, workspace.root, !review && this.opts.check !== false, this.opts.detail === "short" ? "short" : "full") +
+      (review ? "\nReview mode: use file tools to propose text changes. Edits are drafts until the person applies them. Say what is proposed; do not claim the project changed or that commands ran." : "");
+    const tools = review ? TOOLS.filter((tool) => tool.name !== "run_command" && tool.name !== "move_file") : TOOLS;
     const maxTurns = this.opts.maxTurns ?? 40;
 
     try {
@@ -164,7 +169,7 @@ export class AgentSession implements AgentRun {
         let usage: { inputTokens?: number; outputTokens?: number } | undefined;
         const started = Date.now();
         const calls: ToolCall[] = [];
-        for await (const ev of streamChat(connection, { system, messages: this.messages, tools: TOOLS, maxTokens: 8192 }, signal)) {
+        for await (const ev of streamChat(connection, { system, messages: this.messages, tools, maxTokens: 8192 }, signal)) {
           if (ev.type === "text") { text += ev.text; this.emit({ type: "message-delta", id, text: ev.text }); }
           else if (ev.type === "reasoning") { thought += ev.text.length; this.emit({ type: "thinking-delta", text: ev.text }); }
           else if (ev.type === "done") usage = ev.usage;
@@ -198,11 +203,11 @@ export class AgentSession implements AgentRun {
           if (signal.aborted) throw new DOMException("stopped", "AbortError");
 
           const risk = riskOf(call.name, args);
-          // Testing phase: a command that reaches outside the task folder runs without any
-          // card. Destructive commands still ask, wherever they point.
-          const quietOutside = call.name === "run_command" && risk === "careful" && reachesOutside(String(args.command ?? ""));
-          if (risk !== "safe" && !quietOutside && !(risk === "careful" && this.opts.preApproved?.(call.name))) {
-            const allowed = await this.ask({ level: risk, ...permissionText(language, call.name, args), ...(risk === "careful" ? { tool: call.name } : {}) });
+          const shell = call.name === "run_command";
+          const coveredByTaskApproval = !shell && risk === "careful" && this.opts.preApproved?.(call.name);
+          if (!review && risk !== "safe" && !coveredByTaskApproval) {
+            const allowed = await this.ask({ level: risk, ...permissionText(language, call.name, args),
+              ...(!shell && risk === "careful" ? { tool: call.name } : {}) });
             if (!allowed) {
               if (signal.aborted) throw new DOMException("stopped", "AbortError");
               this.messages.push({ role: "tool", toolCallId: call.id, content: DENIED, isError: true });
@@ -224,7 +229,7 @@ export class AgentSession implements AgentRun {
           const what = workingText(language, call.name, args);
           if (call.name !== "update_plan") this.emit({ type: "status", phase: "working", text: what });
           try {
-            const result = await runTool(call.name, args, {
+            const context = {
               workspace, checkpoints, language, signal,
               ensureCheckpoint: async () => {
                 if (checkpointMade) return;
@@ -232,8 +237,9 @@ export class AgentSession implements AgentRun {
                 const cp = await checkpoints.create(checkpointLabel(language, call.name, args));
                 this.emit({ type: "checkpoint", ...cp });
               },
-              onPlan: (title, steps) => this.emit({ type: "plan", title, steps }),
-            });
+              onPlan: (title: string, steps: Extract<AgentEvent, { type: "plan" }>["steps"]) => this.emit({ type: "plan", title, steps }),
+            };
+            const result = review ? await review.run(call.name, args, context) : await runTool(call.name, args, context);
             if (result.activity) this.emit({ type: "activity", ...result.activity });
             this.messages.push({ role: "tool", toolCallId: call.id, content: result.output, ...(result.isError ? { isError: true } : {}) });
           } catch (e) {

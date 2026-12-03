@@ -1,6 +1,6 @@
 // Encelium — Electron main process.
 // Owns the window, the native title bar buttons, and the user's settings file.
-import { app, BrowserWindow, clipboard, ipcMain, nativeTheme, screen, shell } from "electron";
+import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeTheme, screen, shell } from "electron";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { existsSync, renameSync } from "node:fs";
 import path from "node:path";
@@ -124,6 +124,28 @@ function createWindow() {
   });
   win.webContents.on("will-navigate", (event, url) => {
     if (url !== win.webContents.getURL()) event.preventDefault();
+  });
+  // Keep editing in Chromium so the usual undo history and composer paste events still work.
+  win.webContents.on("context-menu", (_event, { isEditable, editFlags, frame }) => {
+    if (!win) return;
+    const ar = settings.language === "ar";
+    const copy = { role: "copy", label: ar ? "نسخ" : "Copy", enabled: editFlags.canCopy };
+    if (!isEditable) {
+      // Preview pages are isolated frames. Only offer normal selection copy inside one.
+      if (frame && frame !== win.webContents.mainFrame && editFlags.canCopy) {
+        Menu.buildFromTemplate([copy]).popup({ window: win });
+      }
+      return;
+    }
+    Menu.buildFromTemplate([
+      { role: "undo", label: ar ? "تراجع" : "Undo", enabled: editFlags.canUndo },
+      { role: "redo", label: ar ? "إعادة" : "Redo", enabled: editFlags.canRedo },
+      { type: "separator" },
+      { role: "cut", label: ar ? "قص" : "Cut", enabled: editFlags.canCut },
+      copy,
+      { role: "paste", label: ar ? "لصق" : "Paste", enabled: editFlags.canPaste },
+      { role: "selectAll", label: ar ? "تحديد الكل" : "Select all", enabled: editFlags.canSelectAll },
+    ]).popup({ window: win });
   });
 
   if (devUrl) win.loadURL(devUrl);

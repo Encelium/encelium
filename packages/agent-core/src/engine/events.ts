@@ -6,6 +6,9 @@ export type RiskLevel = "safe" | "careful" | "risky";
 export type Language = "en" | "ar";
 
 export type AgentEvent =
+  /** The desktop replaced the latest text request before running it again. */
+  | { type: "user-edited"; text: string }
+  | { type: "review-ready"; count: number }
   /** What the agent is doing right now, in plain words ("Reading your files"). */
   | { type: "status"; phase: "thinking" | "working"; text: string }
   /** The plan, re-sent whenever a step changes. */
@@ -20,6 +23,7 @@ export type AgentEvent =
   | { type: "thinking-delta"; text: string }
   /** The agent asks the person a short question, with clickable answers. Answer with answer(requestId, text). */
   | { type: "question"; requestId: string; question: string; options: string[] }
+  | { type: "answer"; requestId: string; text: string }
   /** The agent needs a yes/no before continuing. Answer with respond(requestId, allowed). */
   | { type: "permission"; requestId: string; level: RiskLevel; title: string; description: string; /** The exact command, shown only if the person asks. */ details?: string; allowLabel: string; denyLabel: string; /** The tool asking, so "Allow for this task" can remember it. Only for "careful" requests. */ tool?: string }
   /** A Rewind point was saved (before a change). */
@@ -59,6 +63,10 @@ export interface AgentEngine {
     check?: boolean;
     /** "Try again" after an error: the same request again, not a new message. */
     retry?: boolean;
+    /** Replace the latest plain text request if its current text still matches. */
+    editLast?: string;
+    review?: boolean;
+    quote?: string;
     /** "Point at it": the part of the preview the person clicked (a short label to show, and details for the model). */
     pointed?: { label: string; context: string };
     /** How much to explain: "full" (default, good for beginners) or "short". */

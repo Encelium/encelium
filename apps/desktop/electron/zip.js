@@ -17,7 +17,7 @@ function dosDateTime(date) {
 }
 
 /**
- * Write `files` ({ path: full path on disk, name: path inside the zip with "/" }) to `target`.
+ * Write disk files or generated buffers to the zip. Each entry has a relative name.
  * Throws a plain-language Error if the folder is too big for a zip.
  */
 export async function writeZip(target, files) {
@@ -28,8 +28,8 @@ export async function writeZip(target, files) {
   let offset = 0;
   try {
     for (const f of files) {
-      const info = await stat(f.path);
-      const raw = await readFile(f.path);
+      const info = f.data ? { mtime: new Date() } : await stat(f.path);
+      const raw = f.data ?? await readFile(f.path);
       const store = STORE_AS_IS.test(f.name) || raw.length === 0;
       const data = store ? raw : deflateRawSync(raw, { level: 6 });
       const packed = !store && data.length < raw.length ? data : raw;

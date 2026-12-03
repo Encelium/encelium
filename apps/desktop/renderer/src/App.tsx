@@ -2,14 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { useMediaQuery, useRemembered, useRememberedNumber } from "./useLayout";
 import { Splitter } from "./Splitter";
 import { bridge, type Settings } from "./bridge";
-import { strings } from "./i18n";
+import { strings, type Strings } from "./i18n";
 import { demoEngine } from "./agent/demo";
-import { electronEngine } from "./agent/electron";
-import type { AgentEngine } from "./agent/types";
+import { electronEngine, type DesktopEngine, type RunSnapshot } from "./agent/electron";
+import { CommandPalette, RunDock, desktopText, type PaletteAction } from "./DesktopTools";
+import type { DesktopPanel } from "./Work";
 
 // The real engine inside the desktop app; the scripted demo in a plain browser (design work).
-const engineCache = new Map<string, AgentEngine>();
-function engineFor(taskId: string): AgentEngine {
+const engineCache = new Map<string, DesktopEngine>();
+function engineFor(taskId: string): DesktopEngine {
   if (!bridge.agent) return demoEngine;
   let engine = engineCache.get(taskId);
   if (!engine) { engine = electronEngine(bridge.agent, taskId); engineCache.set(taskId, engine); }
@@ -25,6 +26,7 @@ import { SaveRecipeDialog } from "./SaveRecipe";
 import { InviteDialog } from "./InviteDialog";
 import { StatusBar } from "./StatusBar";
 import { ModelDialog } from "./ModelDialog";
+import { ContextMenus, useContextMenu } from "./ContextMenu";
 import { Button, Dialog, Toast } from "@encelium/ui";
 import type { Attachment } from "./bridge";
 
@@ -75,12 +77,19 @@ export function App() {
   const [deleting, setDeleting] = useState<{ id: string; title: string; folder?: string } | null>(null);
   const [savingRecipe, setSavingRecipe] = useState<{ id: string; title: string } | null>(null);
   // Chats with a task still working (also ones not on screen), for the sidebar's dot.
-  const [workingIds, setWorkingIds] = useState<string[]>([]);
+  const [runStates, setRunStates] = useState<{ id: string; snapshot: RunSnapshot }[]>([]);
+  const [dockOpen, setDockOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [panelRequest, setPanelRequest] = useState<{ taskId: string; tab: DesktopPanel; serial: number } | null>(null);
   useEffect(() => {
     const timer = setInterval(() => {
-      const ids = [...engineCache.entries()].filter(([, e]) => e.active?.()).map(([id]) => id);
-      setWorkingIds((prev) => (prev.join() === ids.join() ? prev : ids));
-    }, 1000);
+      const current = [...engineCache.entries()].flatMap(([id, engine]) => {
+        const snapshot = engine.snapshot?.();
+        return snapshot ? [{ id, snapshot }] : [];
+      });
+      setRunStates((prev) => prev.length === current.length && prev.every((entry, i) =>
+        entry.id === current[i]?.id && entry.snapshot === current[i]?.snapshot) ? prev : current);
+    }, 300);
     return () => clearInterval(timer);
   }, []);
   // Bumped when a task is re-opened, so the screen starts fresh.
@@ -145,6 +154,13 @@ export function App() {
   if (!settings) return null; // settings arrive within a frame; avoid a flash of the wrong theme/language
 
   const t = strings[settings.language];
+  const dt = desktopText(settings.language);
+  const activeTaskId = view.kind === "task" ? view.id : null;
+  const workingIds = new Set(runStates.filter(({ snapshot }) => !["done", "error"].includes(snapshot.kind)).map(({ id }) => id));
+  const dockRuns = runStates.flatMap((run) => {
+    const task = tasks.find(({ id }) => id === run.id);
+    return task ? [{ ...run, title: task.title }] : [];
+  }).reverse();
   const update = (patch: Partial<Pick<Settings, "theme" | "language" | "welcomed" | "detail">>) => bridge.setSettings(patch).then(setSettings);
 
   const startTask = (prompt: string, folder?: string, attachments?: Attachment[], meta?: { title: string; folderName: string }) => {
@@ -161,6 +177,7 @@ export function App() {
     if (!deleting || !bridge.tasks) return;
     await bridge.tasks.delete({ taskId: deleting.id });
     setTasks((prev) => prev.filter((x) => x.id !== deleting.id));
+    engineCache.delete(deleting.id);
     if (view.kind === "task" && view.id === deleting.id) setView({ kind: "home" });
     setDeleting(null);
     setNotice({ message: t.deleted, tone: "safe" });
@@ -184,7 +201,11 @@ export function App() {
   keys.current = (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const handled = (() => {
-      if (e.shiftKey) return e.code === "KeyM" ? (toggleCompact(), true) : false;
+      if (e.shiftKey) {
+        if (e.code === "KeyM") { toggleCompact(); return true; }
+        if (e.code === "KeyP") { setPaletteOpen((open) => !open); return true; }
+        return false;
+      }
       switch (e.code) {
         case "KeyN": newTask(); return true;
         case "KeyB": toggleSidebar(); return true;
@@ -201,27 +222,51 @@ export function App() {
   const showRail = !compact && !(sidebarMode === "docked" && sidebarOpen);
   const bodyClass = ["app-body", sidebarMode === "docked" && sidebarOpen ? "with-sidebar" : showRail ? "with-rail" : "", compact ? "is-compact" : ""].filter(Boolean).join(" ");
   const openSearch = () => { if (sidebarMode === "docked") setSidebarDocked(true); else setSidebarOver(true); setSearchRequest((n) => n + 1); };
+  const openPanelTab = (tab: DesktopPanel) => {
+    if (!activeTaskId) return;
+    setPanelRequest((prev) => ({ taskId: activeTaskId, tab, serial: (prev?.serial ?? 0) + 1 }));
+    if (panelMode === "docked") setPanelDocked(true); else setPanelOver(true);
+  };
+  const actions: PaletteAction[] = [
+    { id: "new", label: t.newTask, icon: "plus", shortcut: "Ctrl+N", onRun: newTask },
+    { id: "search", label: t.searchChats, icon: "search", shortcut: "Ctrl+K", onRun: openSearch },
+    { id: "model", label: t.status.modelHint, icon: "plug", onRun: () => setModelOpen(true) },
+    { id: "settings", label: t.settings, icon: "settings", shortcut: "Ctrl+,", onRun: () => setSettingsOpen(true) },
+    ...(bridge.agent ? [{ id: "dock", label: dt.dock, icon: "repeat" as const, onRun: () => setDockOpen(true) }] : []),
+  ];
+  if (activeTaskId) {
+    actions.push(
+      { id: "rewind", label: dt.rewind, icon: "rewind", onRun: () => openPanelTab("rewind") },
+      { id: "scratch", label: dt.scratch, icon: "pencil", onRun: () => openPanelTab("scratch") },
+      { id: "file-trail", label: dt.fileTrail, icon: "file", onRun: () => openPanelTab("trail") },
+    );
+    if (bridge.tasks) actions.push({ id: "folder", label: t.openFolder, icon: "folder", onRun: () => { void bridge.tasks?.openFolder({ taskId: activeTaskId }); } });
+  }
 
   return (
-    <div className="app">
+    <ContextMenus t={t}>
+    <AppFrame t={t} onNewTask={newTask} onSearch={openSearch} onSettings={() => setSettingsOpen(true)}>
       <TitleBar
         t={t}
         sidebar={{ open: sidebarOpen, onToggle: toggleSidebar }}
         panel={view.kind === "task" ? { open: panelOpen, onToggle: togglePanel } : undefined}
         compact={bridge.window ? { on: compact, onToggle: toggleCompact } : undefined}
         onTop={compact && bridge.window ? { on: onTop, onToggle: toggleOnTop } : undefined}
+        commands={{ label: `${dt.palette} (Ctrl+Shift+P)`, onOpen: () => setPaletteOpen(true) }}
+        runs={bridge.agent && !compact ? { label: `${dt.dock}${workingIds.size ? ` (${workingIds.size})` : ""}`, active: workingIds.size > 0, onOpen: () => setDockOpen(true) } : undefined}
       />
       <div ref={bodyRef} className={bodyClass} style={{ "--sidebar-width": `${sidebarWidth}px` } as React.CSSProperties}>
         {showRail && <SidebarRail t={t} onNewTask={newTask} onSearch={openSearch} onOpenSettings={() => setSettingsOpen(true)} />}
         {sidebarMode === "overlay" && sidebarOpen && <div className="app-scrim" onClick={() => setSidebarOver(false)} />}
         {sidebarOpen && <div className={sidebarMode === "overlay" ? "app-sidebar-over" : "app-sidebar"}><Sidebar
           t={t}
-          tasks={tasks.map((x) => ({ id: x.id, title: x.title, working: workingIds.includes(x.id) }))}
+          tasks={tasks.map((x) => ({ id: x.id, title: x.title, working: workingIds.has(x.id) }))}
           currentTaskId={view.kind === "task" ? view.id : null}
           onNewTask={newTask}
           onOpenTask={openTask}
           onDeleteTask={bridge.tasks ? (id) => { const task = tasks.find((x) => x.id === id); if (task) setDeleting(task); } : undefined}
           onRenameTask={bridge.tasks ? renameTask : undefined}
+          onOpenFolder={bridge.tasks ? (id) => bridge.tasks?.openFolder({ taskId: id }) : undefined}
           onSaveRecipe={bridge.recipes ? (id) => { const task = tasks.find((x) => x.id === id); if (task) setSavingRecipe({ id, title: task.title }); } : undefined}
           onOpenSettings={() => setSettingsOpen(true)}
           searchRequest={searchRequest}
@@ -242,6 +287,7 @@ export function App() {
             folderName={view.folderName}
             language={settings.language}
             engine={engineFor(view.id)}
+            panelRequest={panelRequest?.taskId === view.id ? panelRequest : null}
             detail={settings.detail}
             modelLabel={modelLabel}
             onOpenModel={() => setModelOpen(true)}
@@ -293,11 +339,33 @@ export function App() {
       />
       <InviteDialog t={t} open={accessOpen} onClose={() => setAccessOpen(false)} onDone={(message) => { setNotice({ message, tone: "safe" }); setEnergyVersion((v) => v + 1); }} />
       <ModelDialog t={t} open={modelOpen} onClose={() => setModelOpen(false)} onSaved={(message) => setNotice({ message, tone: "safe" })} />
+      {paletteOpen && <CommandPalette language={settings.language} actions={actions} onClose={() => setPaletteOpen(false)} />}
+      {dockOpen && <RunDock language={settings.language} t={t} runs={dockRuns} onClose={() => setDockOpen(false)} onOpenTask={openTask}
+        onAnswer={(id, request, answer) => engineCache.get(id)?.active?.()?.answer?.(request, answer)} />}
       {notice && (
         <div className="app-toast">
           <Toast tone={notice.tone} message={notice.message} onDismiss={() => setNotice(null)} dismissLabel={t.dismiss} />
         </div>
       )}
-    </div>
+    </AppFrame>
+    </ContextMenus>
   );
+}
+
+function AppFrame({ t, onNewTask, onSearch, onSettings, children }: {
+  t: Strings;
+  onNewTask: () => void;
+  onSearch: () => void;
+  onSettings: () => void;
+  children: React.ReactNode;
+}) {
+  const openMenu = useContextMenu();
+  return <div className="app" onContextMenu={(event) => {
+    const insideDialog = event.target instanceof Element && event.target.closest('[role="dialog"]');
+    openMenu(event, t.appName, insideDialog ? [] : [
+      { label: t.newTask, icon: "plus", onSelect: onNewTask },
+      { label: t.searchChats, icon: "search", onSelect: onSearch },
+      { label: t.settings, icon: "settings", onSelect: onSettings },
+    ]);
+  }}>{children}</div>;
 }

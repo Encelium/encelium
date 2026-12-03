@@ -3,10 +3,10 @@
 import { app, dialog, ipcMain, net, protocol, shell, BrowserWindow } from "electron";
 import { randomUUID } from "node:crypto";
 import { existsSync, watch } from "node:fs";
-import { appendFile, copyFile, link, lstat, mkdir, readFile, readdir, realpath, rm, stat, unlink, writeFile } from "node:fs/promises";
+import { appendFile, copyFile, link, lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { Checkpoints, Workspace, fallbackFolderName } from "@encelium/agent-core";
+import { Checkpoints, Workspace, ReviewWorkspace, fallbackFolderName } from "@encelium/agent-core";
 import { writeZip } from "./zip.js";
 
 export const PREVIEW_SCHEME = "encelium-preview";
@@ -142,17 +142,21 @@ export function recorder(task) {
   const file = path.join(task.dir, "events.jsonl");
   const pendingText = new Map();
   let chain = mkdir(task.dir, { recursive: true });
-  const write = (e) => { chain = chain.then(() => appendFile(file, JSON.stringify(e) + "\n")).catch(() => {}); };
+  const write = (e) => {
+    const written = chain.then(() => appendFile(file, JSON.stringify(e) + "\n"));
+    chain = written.catch(() => {});
+    return written;
+  };
   return (e) => {
     if (e.type === "thinking-delta") return; // live only
     if (e.type === "status") return;
     if (e.type === "message-delta") { pendingText.set(e.id, (pendingText.get(e.id) ?? "") + e.text); return; }
     if (e.type === "message-done") { write({ type: "message", text: pendingText.get(e.id) ?? "" }); pendingText.delete(e.id); return; }
-    write(e);
+    return write(e);
   };
 }
 
-async function readEvents(id) {
+export async function readEvents(id) {
   try {
     return (await readFile(path.join(base(), safeId(id), "events.jsonl"), "utf8")).split("\n").filter(Boolean).map((l) => JSON.parse(l));
   } catch { return []; }
@@ -443,6 +447,59 @@ export async function initTasks() {
     }
     shell.showItemInFolder(filePath);
     return { ok: true, path: filePath, count: files.length };
+  });
+  ipcMain.handle("files:handoff", async (event, { taskId, selected, guide, notes, language }) => {
+    const task = await getTask(taskId);
+    if (!task) return { ok: false, reason: "missing" };
+    const wanted = new Set(Array.isArray(selected) ? selected.slice(0, 500) : []);
+    if (!wanted.size) return { ok: false, reason: "empty" };
+    const root = await realpath(task.meta.folder);
+    const workspace = new ReviewWorkspace(root);
+    const files = [];
+    for (const entry of await listFiles(root)) {
+      if (!wanted.has(entry.path)) continue;
+      const target = await workspace.resolve(entry.path);
+      const info = await lstat(target);
+      if (!info.isFile() || info.nlink !== 1) return { ok: false, reason: "failed" };
+      files.push({ path: target, name: entry.path });
+    }
+    if (files.length !== wanted.size) return { ok: false, reason: "failed" };
+    const name = path.basename(root);
+    const ar = language === "ar";
+    const additional = [];
+    const entries = files.map((file) => `- ${file.name}`).join("\n");
+    const page = files.find((file) => /(?:^|\/)index\.html?$/i.test(file.name));
+    let documentation = "_handoff";
+    while (files.some(({ name }) => name.toLowerCase() === documentation || name.toLowerCase().startsWith(documentation + "/"))) documentation += "-docs";
+    if (guide === true) {
+      const heading = ar ? "# محتويات المشروع" : "# Project contents";
+      const opening = page ? (ar ? `افتح ${page.name} في المتصفح للمعاينة بعد فك الضغط.` : `After extracting the archive, open ${page.name} in a browser to preview it.`)
+        : (ar ? "فك ضغط الحزمة قبل فتح الملفات." : "Extract the archive before opening the individual files.");
+      additional.push({ name: `${documentation}/README.md`, data: Buffer.from(`${heading}\n\n${opening}\n\n${entries}\n`) });
+    }
+    const checks = String(notes ?? "").trim().slice(0, 6000);
+    if (checks) additional.push({ name: `${documentation}/verification-notes.txt`, data: Buffer.from(checks + "\n") });
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const { canceled, filePath } = await dialog.showSaveDialog(win, {
+      defaultPath: path.join(app.getPath("downloads"), `${name}-handoff.zip`),
+      filters: [{ name: "ZIP", extensions: ["zip"] }],
+    });
+    if (canceled || !filePath) return { ok: false, reason: "canceled" };
+    const temporary = path.join(path.dirname(filePath), `.encelium-handoff-${randomUUID()}.tmp`);
+    try {
+      for (const file of files) {
+        const target = await workspace.resolve(file.name);
+        const info = await lstat(target);
+        if (!info.isFile() || info.nlink !== 1 || path.relative(file.path, target)) return { ok: false, reason: "failed" };
+      }
+      if (files.some((file) => !path.relative(file.path, filePath))) return { ok: false, reason: "failed" };
+      await writeZip(temporary, [...files, ...additional]);
+      await rename(temporary, filePath);
+      shell.showItemInFolder(filePath);
+      return { ok: true, path: filePath, count: files.length };
+    } catch (error) {
+      return { ok: false, reason: error.message === "too-big" || error.message === "too-many" ? error.message : "failed" };
+    } finally { await rm(temporary, { force: true }).catch(() => {}); }
   });
 
   // Shows the file in Explorer (never runs it: opening a .js or .bat directly would execute it).

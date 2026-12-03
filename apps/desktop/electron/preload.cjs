@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld("encelium", {
     answer: (input) => ipcRenderer.invoke("agent:answer", input),
     stop: (input) => ipcRenderer.invoke("agent:stop", input),
     restore: (input) => ipcRenderer.invoke("agent:restore", input),
+    review: (input) => ipcRenderer.invoke("review:get", input),
+    finishReview: (input) => ipcRenderer.invoke("review:finish", input),
     onEvent: (callback) => {
       const handler = (_event, runId, agentEvent) => callback(runId, agentEvent);
       ipcRenderer.on("agent:event", handler);
@@ -55,6 +57,9 @@ contextBridge.exposeInMainWorld("encelium", {
     showFile: (input) => ipcRenderer.invoke("files:show", input),
     exportFile: (input) => ipcRenderer.invoke("files:export", input),
     saveZip: (input) => ipcRenderer.invoke("files:zip", input),
+    saveHandoff: (input) => ipcRenderer.invoke("files:handoff", input),
+    getBrief: (input) => ipcRenderer.invoke("brief:get", input),
+    saveBrief: (input) => ipcRenderer.invoke("brief:save", input),
     onFilesChanged: (callback) => {
       const handler = (_event, taskId) => callback(taskId);
       ipcRenderer.on("task:files-changed", handler);

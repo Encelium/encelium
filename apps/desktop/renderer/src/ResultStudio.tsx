@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Button, Dialog, Icon } from "@encelium/ui";
 import { bridge, type Language, type TaskFile, type TaskSummary } from "./bridge";
+import { useContextMenu } from "./ContextMenu";
+import { strings } from "./i18n";
 import s from "./ResultStudio.module.css";
 
 export const variantPages = ["variants/a/index.html", "variants/b/index.html"] as const;
@@ -15,6 +17,8 @@ function Thumbnail({ taskId, file, title }: { taskId: string; file: string; titl
 
 export function ResultsGallery({ language, onOpen }: { language: Language; onOpen: (id: string) => void }) {
   const ar = language === "ar";
+  const t = strings[language];
+  const openMenu = useContextMenu();
   const [results, setResults] = useState<{ task: TaskSummary; page: string | null; files: TaskFile[] }[]>([]);
   useEffect(() => {
     const tasks = bridge.tasks;
@@ -41,7 +45,11 @@ export function ResultsGallery({ language, onOpen }: { language: Language; onOpe
     <div className={s.gallery}>
       {results.map(({ task, page, files }) => {
         const picture = files.find((file) => /\.(png|jpe?g|webp|gif)$/i.test(file.path));
-        return <article className={s.result} key={task.id}>
+        return <article className={s.result} key={task.id} onContextMenu={(event) => openMenu(event, task.title, [
+          { label: t.context.openChat, icon: "arrowRight", onSelect: () => onOpen(task.id) },
+          { label: t.openFolder, icon: "folder", onSelect: () => bridge.tasks?.openFolder({ taskId: task.id }) },
+          ...(page ? [{ label: t.work.openInBrowser, icon: "browser" as const, onSelect: () => bridge.tasks?.openPreview({ taskId: task.id, page }) }] : []),
+        ])}>
           <div className={s.cover} aria-hidden="true">
             {page ? <Thumbnail taskId={task.id} file={page} title={task.title} />
               : picture ? <img alt="" src={previewUrl(task.id, picture.path)} loading="lazy" />

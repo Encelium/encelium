@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button, Dialog, Icon, type IconName } from "@encelium/ui";
 import { bridge, type StatusInfo } from "./bridge";
+import { useContextMenu } from "./ContextMenu";
 import type { Strings } from "./i18n";
 import s from "./StatusBar.module.css";
 
@@ -23,6 +24,7 @@ function Item({ icon, title, onClick, tone, children }: { icon?: IconName; title
 
 /** A slim bar under a task: model, folder, Git, tokens, time waiting for the model, time worked, memory. */
 export function StatusBar({ t, taskId, onOpenModel, onNotice }: { t: Strings; taskId: string; onOpenModel: () => void; onNotice: (message: string) => void }) {
+  const openMenu = useContextMenu();
   const [info, setInfo] = useState<StatusInfo | null>(null);
   const [confirm, setConfirm] = useState<"start" | "save" | null>(null);
   const [busy, setBusy] = useState(false);
@@ -57,7 +59,12 @@ export function StatusBar({ t, taskId, onOpenModel, onNotice }: { t: Strings; ta
   const heavy = info.ramMB >= 1200; // well above what the app normally needs
 
   return (
-    <footer className={s.bar} aria-label={t.status.label}>
+    <footer className={s.bar} aria-label={t.status.label} onContextMenu={(event) => openMenu(event, t.status.label, [
+      { label: t.status.modelHint, icon: "plug", onSelect: onOpenModel },
+      ...(bridge.tasks ? [{ label: t.openFolder, icon: "folder" as const, onSelect: () => bridge.tasks?.openFolder({ taskId }) }] : []),
+      ...(git?.installed && !git.branch ? [{ label: t.status.start, icon: "repeat" as const, onSelect: () => setConfirm("start") }] : []),
+      ...(git?.installed && git.branch && git.changes ? [{ label: t.status.save, icon: "repeat" as const, onSelect: () => setConfirm("save") }] : []),
+    ])}>
       <Item icon="plug" title={t.status.modelHint} onClick={onOpenModel}><span dir="ltr">{info.model}</span></Item>
       <Item icon="folder" title={t.status.folderHint} onClick={() => bridge.tasks?.openFolder({ taskId })}>{t.status.folder}</Item>
       {git && !git.installed && <Item icon="repeat" title={t.status.gitMissingHint}><span className={s.dim}>{t.status.noGit}</span></Item>}

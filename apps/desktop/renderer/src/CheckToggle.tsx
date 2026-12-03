@@ -1,5 +1,7 @@
-import { Icon } from "@encelium/ui";
+import { Checkbox } from "@encelium/ui";
 import type { Strings } from "./i18n";
+import type { Language } from "./bridge";
+import { projectToolsText } from "./projectToolsText";
 import { useRemembered } from "./useLayout";
 import s from "./CheckToggle.module.css";
 
@@ -7,19 +9,27 @@ import s from "./CheckToggle.module.css";
 export function useCheckResult() {
   return useRemembered("encelium.checkResult", true);
 }
+export function useReviewMode() { return useRemembered("encelium.reviewChanges", false); }
+
+export function ReviewToggle({ language, on, onChange, disabled, withFiles }: {
+  language: Language; on: boolean; onChange: (on: boolean) => void; disabled?: boolean; withFiles?: boolean;
+}) {
+  const t = projectToolsText(language);
+  return <Checkbox className={s.toggle} checked={on && !withFiles} disabled={disabled || withFiles}
+    title={withFiles ? t.reviewAttachments : t.reviewHelp}
+    onChange={(event) => onChange(event.currentTarget.checked)}>{t.reviewMode}</Checkbox>;
+}
 
 export function CheckToggle({ t, on, onChange, disabled }: { t: Strings; on: boolean; onChange: (on: boolean) => void; disabled?: boolean }) {
   return (
-    <button
-      type="button"
+    <Checkbox
       className={s.toggle}
-      aria-pressed={on}
+      checked={on}
       disabled={disabled}
       title={on ? t.check.onHint : t.check.offHint}
-      onClick={() => onChange(!on)}
+      onChange={(event) => onChange(event.currentTarget.checked)}
     >
-      <span className={s.box} aria-hidden="true">{on && <Icon name="check" size={12} strokeWidth={3} />}</span>
       {t.check.label}
-    </button>
+    </Checkbox>
   );
 }

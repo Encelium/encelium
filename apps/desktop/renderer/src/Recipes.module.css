@@ -2,12 +2,13 @@
 .card {
   display: flex; align-items: flex-start; gap: var(--space-3);
   min-width: 0; padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-border); border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border); border-radius: var(--radius-xl);
   background: var(--color-surface); color: var(--color-text);
   text-align: start; cursor: pointer; font: inherit;
   transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out);
 }
-.card:hover { border-color: var(--color-border-strong); box-shadow: var(--shadow-sm); }
+.card:hover { border-color: color-mix(in srgb, var(--color-accent) 30%, var(--color-border)); box-shadow: var(--shadow-md); transform: translateY(-2px); }
+.card:focus-visible { border-color: var(--color-accent); }
 .card:active { transform: translateY(1px) scale(.99); }
 .card:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
 .cardIcon { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--radius-md); background: var(--color-accent-soft); color: var(--color-accent); }

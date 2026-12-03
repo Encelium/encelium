@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type MouseEvent } from "react";
 import { Button } from "./Button";
 import s from "./RewindTimeline.module.css";
 
@@ -14,17 +14,19 @@ export interface RewindTimelineProps {
   onRestore: (id: string) => void;
   /** e.g. "Restore here" */
   restoreLabel: string;
+  onItemContextMenu?: (event: MouseEvent<HTMLLIElement>, item: RewindItem) => void;
   className?: string;
 }
 
-export function RewindTimeline({ items, onRestore, restoreLabel, className }: RewindTimelineProps) {
+export function RewindTimeline({ items, onRestore, restoreLabel, onItemContextMenu, className }: RewindTimelineProps) {
   const uid = useId();
   return (
     <ol className={[s.timeline, className].filter(Boolean).join(" ")}>
       {items.map((item) => {
         const labelId = `${uid}-${item.id}`;
         return (
-          <li key={item.id} className={[s.item, item.current ? s.current : ""].filter(Boolean).join(" ")} aria-current={item.current ? "step" : undefined}>
+          <li key={item.id} className={[s.item, item.current ? s.current : ""].filter(Boolean).join(" ")} aria-current={item.current ? "step" : undefined}
+            onContextMenu={(event) => onItemContextMenu?.(event, item)}>
             <span className={s.dot} aria-hidden="true" />
             <div className={s.text}>
               <span id={labelId} className={s.label} dir="auto">{item.label}</span>

@@ -73,6 +73,7 @@ export const demoEngine: AgentEngine = {
       }, ms);
       timers.add(id);
     };
+    if (options.editLast !== undefined) at(0, () => emit({ type: "user-edited", text: _prompt }));
     const finish = () => { finished = true; };
 
     /** Streams a message in small pieces, ~40 ms apart. Returns the time it takes. */

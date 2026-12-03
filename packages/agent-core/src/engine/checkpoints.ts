@@ -143,7 +143,8 @@ export class Checkpoints {
     await this.load();
     const index = this.list.findIndex((point) => point.id === id);
     if (index === -1) return [];
-    return [...new Set(this.list.slice(index).flatMap((point) => Object.keys(point.files)))];
+    return [...new Set(this.list.slice(index).flatMap((point) => Object.entries(point.files).flatMap(([file, saved]) =>
+      saved.movedTo ? [file, saved.movedTo] : [file])))];
   }
 
   /** The newest point (after a restore with undo, that's the "before going back" point). */

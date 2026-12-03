@@ -34,6 +34,7 @@
 .input:focus, .input:focus-visible { outline: none; }
 
 .bar { display: flex; align-items: center; gap: var(--space-2); }
+.options { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2); padding-inline: var(--space-2); }
 
 .folder {
   display: inline-flex;

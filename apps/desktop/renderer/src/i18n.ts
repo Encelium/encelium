@@ -2,6 +2,7 @@ import type { Language } from "./bridge";
 
 const en = {
   appName: "Encelium",
+  devBuild: "Dev preview",
   greeting: { morning: "Good morning.", afternoon: "Good afternoon.", evening: "Good evening." },
   heading: "What do you want to make?",
   composerPlaceholder: "Describe it in your own words. You can also drop files, folders or a screenshot here.",
@@ -18,6 +19,17 @@ const en = {
   deleteChat: "Delete chat",
   renameChat: "Rename chat",
   chatOptions: "Chat options",
+  context: {
+    openChat: "Open chat", copySelection: "Copy selection", draft: "Use in draft",
+    copyMessage: "Copy message", copyReply: "Copy reply", copyPath: "Copy relative path",
+    exportFile: "Export file", openFile: "Open file", inspectPoint: "Inspect this point",
+    reloadPreview: "Reload preview", latest: "Jump to latest",
+  },
+  messageEdit: {
+    edit: "Edit message", edited: "Edited", resend: "Save and resend",
+    followUp: "Send as follow-up", latestHint: "This replaces the reply. Files already changed stay as they are.",
+    followUpHint: "The original message and reply stay in this chat.",
+  },
   searchChats: "Search chats",
   searchNoResults: "No chats match.",
   deleteTitle: "Delete this chat?",
@@ -237,6 +249,7 @@ type Strings = typeof en;
 
 const ar: Strings = {
   appName: "إنسيليوم",
+  devBuild: "معاينة التطوير",
   greeting: { morning: "صباح الخير.", afternoon: "مساء الخير.", evening: "مساء الخير." },
   heading: "ماذا تريد أن تصنع؟",
   composerPlaceholder: "صِفه بكلماتك. يمكنك أيضًا إفلات ملفات أو مجلدات أو لقطة شاشة هنا.",
@@ -253,6 +266,17 @@ const ar: Strings = {
   deleteChat: "حذف المحادثة",
   renameChat: "إعادة تسمية المحادثة",
   chatOptions: "خيارات المحادثة",
+  context: {
+    openChat: "فتح المحادثة", copySelection: "نسخ النص المحدد", draft: "استخدامه في المسودة",
+    copyMessage: "نسخ الرسالة", copyReply: "نسخ الرد", copyPath: "نسخ المسار النسبي",
+    exportFile: "تصدير الملف", openFile: "فتح الملف", inspectPoint: "فحص هذه النقطة",
+    reloadPreview: "إعادة تحميل المعاينة", latest: "الانتقال إلى أحدث رسالة",
+  },
+  messageEdit: {
+    edit: "تعديل الرسالة", edited: "معدّلة", resend: "حفظ وإعادة الإرسال",
+    followUp: "إرسال كمتابعة", latestHint: "سيُستبدل الرد، وستبقى تعديلات الملفات السابقة.",
+    followUpHint: "ستبقى الرسالة الأصلية وردّها في المحادثة.",
+  },
   searchChats: "ابحث في المحادثات",
   searchNoResults: "لا توجد محادثات مطابقة.",
   deleteTitle: "حذف هذه المحادثة؟",

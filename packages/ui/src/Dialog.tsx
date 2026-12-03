@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import s from "./Dialog.module.css";
 
@@ -18,6 +18,16 @@ const focusable = 'a[href], button:not([disabled]), input:not([disabled]), texta
 export function Dialog({ open, onClose, title, children, actions, size = "md" }: DialogProps) {
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
+  const [mounted, setMounted] = useState(open);
+  const show = open || mounted;
+
+  useEffect(() => {
+    if (open) { setMounted(true); return; }
+    if (!mounted) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { setMounted(false); return; }
+    const timer = setTimeout(() => setMounted(false), 170);
+    return () => clearTimeout(timer);
+  }, [open, mounted]);
 
   // Move focus in on open, give it back on close.
   useEffect(() => {
@@ -28,7 +38,7 @@ export function Dialog({ open, onClose, title, children, actions, size = "md" }:
     return () => previous?.focus?.();
   }, [open]);
 
-  if (!open || typeof document === "undefined") return null;
+  if (!show || typeof document === "undefined") return null;
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "Escape") {
@@ -45,7 +55,8 @@ export function Dialog({ open, onClose, title, children, actions, size = "md" }:
   };
 
   return createPortal(
-    <div className={s.overlay} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} onKeyDown={onKeyDown}>
+    <div className={s.overlay} data-closing={!open ? "" : undefined} inert={!open}
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} onKeyDown={onKeyDown}>
       <div ref={panel} className={[s.panel, size === "lg" ? s.lg : ""].filter(Boolean).join(" ")} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
         <h2 id={titleId} className={s.title} dir="auto">{title}</h2>
         <div className={s.body} dir="auto">{children}</div>

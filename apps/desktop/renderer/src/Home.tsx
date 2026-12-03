@@ -3,8 +3,9 @@ import { Composer, Icon } from "@encelium/ui";
 import type { Strings } from "./i18n";
 import { bridge, type Attachment } from "./bridge";
 import { useAttachments } from "./useAttachments";
+import { useContextMenu } from "./ContextMenu";
 import { MoonHero } from "./hero/MoonHero";
-import { CheckToggle, useCheckResult } from "./CheckToggle";
+import { CheckToggle, ReviewToggle, useCheckResult, useReviewMode } from "./CheckToggle";
 import { SmartActions } from "./SmartActions";
 import { Today } from "./Today";
 import { FirstProject, ResultsGallery, variantRequest } from "./ResultStudio";
@@ -32,8 +33,10 @@ interface HomeProps {
 }
 
 export function Home({ t, onSubmit, onNotice, theme, language, onOpenTask, compact, modelLabel, onOpenModel }: HomeProps) {
+  const openMenu = useContextMenu();
   const [recipesOpen, setRecipesOpen] = useState(false);
   const [check, setCheck] = useCheckResult();
+  const [review, setReview] = useReviewMode();
   const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [draft, setDraft] = useState("");
   const files = useAttachments(t, onNotice);
@@ -70,6 +73,13 @@ export function Home({ t, onSubmit, onNotice, theme, language, onOpenTask, compa
         {!draft.trim() && <SmartActions t={t} language={language} files={files.files} onPick={(text) => { setDraft(text); setFocusRequest((n) => n + 1); }} />}
         <Composer
           className={s.composer}
+          onContextMenu={(event) => openMenu(event, t.heading, [
+            ...(files.available ? [{ label: t.attach, icon: "paperclip" as const, onSelect: files.choose }] : []),
+            ...(bridge.tasks ? [{ label: t.chooseFolder, icon: "folder" as const, onSelect: chooseFolder }] : []),
+          ])}
+          onAttachmentContextMenu={(event, attachment) => openMenu(event, t.attachedFiles, [
+            { label: t.removeAttachment, icon: "close", onSelect: () => files.remove(attachment.id) },
+          ])}
           placeholder={t.composerPlaceholder}
           inputLabel={t.heading}
           sendLabel={t.send}
@@ -81,7 +91,8 @@ export function Home({ t, onSubmit, onNotice, theme, language, onOpenTask, compa
           onAttach={files.available ? files.choose : undefined}
           onDropFiles={files.available ? files.drop : undefined}
           onPasteImages={files.available ? files.paste : undefined}
-          extra={<CheckToggle t={t} on={check} onChange={setCheck} />}
+          extra={<CheckToggle t={t} on={check} onChange={setCheck} disabled={review && !files.files.length} />}
+          options={bridge.agent && <ReviewToggle language={language} on={review} onChange={setReview} withFiles={!!files.files.length} />}
           attachments={files.chips}
           onRemoveAttachment={files.remove}
           removeLabel={t.removeAttachment}

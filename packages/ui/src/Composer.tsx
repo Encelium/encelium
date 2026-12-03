@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Icon } from "./icons";
 import { IconButton } from "./Button";
 import s from "./Composer.module.css";
@@ -36,6 +36,8 @@ export interface ComposerProps {
   /** Files waiting to be sent with the next message. */
   attachments?: ComposerAttachment[];
   onRemoveAttachment?: (id: string) => void;
+  onContextMenu?: (event: MouseEvent<HTMLDivElement>) => void;
+  onAttachmentContextMenu?: (event: MouseEvent<HTMLLIElement>, attachment: ComposerAttachment) => void;
   /** e.g. "Remove" — combined with the file name for screen readers. */
   removeLabel?: string;
   /** Files dropped onto the composer. Leave out to disable dropping. */
@@ -44,6 +46,8 @@ export interface ComposerProps {
   onPasteImages?: (files: File[]) => void;
   /** Small extra controls for the bottom bar (e.g. a switch). */
   extra?: ReactNode;
+  /** Optional request controls that get their own row in a narrow composer. */
+  options?: ReactNode;
   className?: string;
 }
 
@@ -51,7 +55,7 @@ export interface ComposerAttachment { id: string; name: string; kind: "image" | 
 
 export function Composer({
   placeholder, sendLabel, attachLabel, inputLabel, folder, value, onValueChange, onSubmit, onAttach, disabled, focusRequest,
-  attachments = [], onRemoveAttachment, removeLabel = "Remove", onDropFiles, onPasteImages, extra, className,
+  attachments = [], onRemoveAttachment, onContextMenu, onAttachmentContextMenu, removeLabel = "Remove", onDropFiles, onPasteImages, extra, options, className,
 }: ComposerProps) {
   const [inner, setInner] = useState("");
   const [dragging, setDragging] = useState(false);
@@ -100,11 +104,11 @@ export function Composer({
   } : {};
 
   return (
-    <div className={[s.composer, disabled ? s.disabled : "", dragging ? s.dragging : "", className].filter(Boolean).join(" ")} {...dropProps}>
+    <div className={[s.composer, disabled ? s.disabled : "", dragging ? s.dragging : "", className].filter(Boolean).join(" ")} onContextMenu={disabled ? undefined : onContextMenu} {...dropProps}>
       {attachments.length > 0 && (
         <ul className={s.attachments}>
           {attachments.map((a) => (
-            <li key={a.id} className={[s.attachment, a.thumbnail ? s.withThumb : ""].filter(Boolean).join(" ")}>
+            <li key={a.id} className={[s.attachment, a.thumbnail ? s.withThumb : ""].filter(Boolean).join(" ")} onContextMenu={disabled ? undefined : (event) => onAttachmentContextMenu?.(event, a)}>
               {a.thumbnail
                 ? <img className={s.thumb} src={a.thumbnail} alt={a.name} title={a.name} />
                 : <>
@@ -140,6 +144,7 @@ export function Composer({
           onPasteImages(images);
         })}
       />
+      {options && <div className={s.options}>{options}</div>}
       <div className={s.bar}>
         <IconButton icon="paperclip" label={attachLabel} onClick={onAttach} disabled={disabled} />
         {folder && (() => {

@@ -1,6 +1,26 @@
 html, body, #root { height: 100%; }
 body { overflow: hidden; }
 
+/* Keep native scrolling and replace the wide Windows track and arrows. */
+:root {
+  --scroll-thumb: color-mix(in srgb, var(--color-accent) 38%, var(--color-border-strong));
+  --scroll-thumb-hover: color-mix(in srgb, var(--color-accent) 72%, var(--color-border-strong));
+  --desktop-wash: color-mix(in srgb, var(--color-accent-soft) 65%, transparent);
+  --desktop-recess: color-mix(in srgb, var(--color-surface) 37%, var(--color-bg-sunken));
+}
+@media (forced-colors: none) {
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scroll-thumb);
+    background-clip: padding-box;
+    border: 2px solid transparent;
+    border-radius: var(--radius-full);
+  }
+  ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: var(--scroll-thumb-hover); }
+  ::-webkit-scrollbar-button { display: none; }
+}
+
 /* The app frame: title bar on top, sidebar + main below. */
 .app {
   height: 100%;

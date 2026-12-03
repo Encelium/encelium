@@ -1,15 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
-import { Button, Dialog, Icon, Segmented, TextField } from "@encelium/ui";
+import { Button, Checkbox, Dialog, Icon, Segmented, TextField } from "@encelium/ui";
 import { bridge, type Language, type MyRecipe } from "./bridge";
 import type { Strings } from "./i18n";
 import { RECIPES, recipeText, type Recipe, type RecipeCategory } from "./recipeList";
+import { useContextMenu } from "./ContextMenu";
 import s from "./Recipes.module.css";
 
 /** A small recipe card: icon, name, one line. */
 export function RecipeCard({ recipe, language, onClick }: { recipe: Recipe; language: Language; onClick: () => void }) {
   const r = recipeText(recipe, language);
+  const openMenu = useContextMenu();
   return (
-    <button type="button" className={s.card} onClick={onClick}>
+    <button type="button" className={s.card} onClick={onClick}
+      onContextMenu={(event) => openMenu(event, r.title, [
+        { label: language === "ar" ? "فتح الوصفة" : "Open recipe", icon: recipe.icon, onSelect: onClick },
+      ])}>
       <span className={s.cardIcon}><Icon name={recipe.icon} size={18} /></span>
       <span className={s.cardText}>
         <span className={s.cardTitle}>{r.title}</span>
@@ -221,12 +226,12 @@ function RecipeForm({ t, recipe, language, initialFolder, onBack, onStart, onNot
       {preview && <div className={s.bulkPreview}>
         {!!selected.length && <p className={s.intro}>{ar ? "تُطبّق هذه التغييرات خارج المحادثة ولا تظهر في سجل التراجع." : "These changes run outside chat and are not recorded in Rewind."}</p>}
         {!preview.rows.length && <p>{ar ? "لا توجد تغييرات." : "No changes to apply."}</p>}
-        {preview.rows.map((row) => <label key={row.from}>
-          <input type="checkbox" disabled={row.conflict || busy} checked={!row.conflict && !excluded.includes(row.from)} onChange={(event) => {
+        {preview.rows.map((row) => <Checkbox key={row.from}
+          disabled={row.conflict || busy} checked={!row.conflict && !excluded.includes(row.from)} onChange={(event) => {
             setExcluded((previous) => event.target.checked ? previous.filter((from) => from !== row.from) : [...previous, row.from]);
-          }} />
+          }}>
           <bdi>{row.from}</bdi> → <bdi>{row.to}</bdi>{row.conflict && <span> · {ar ? "الوجهة غير متاحة" : "Destination unavailable"}</span>}
-        </label>)}
+        </Checkbox>)}
       </div>}
 
       <div className={s.actions}>

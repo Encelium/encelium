@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
-import { Button, Icon } from "@encelium/ui";
+import { Button, Icon, type MenuItem } from "@encelium/ui";
 import { bridge, type FileView, type Language, type TaskFile } from "./bridge";
+import { copyText, useContextMenu } from "./ContextMenu";
+import { HandoffDialog } from "./ProjectTools";
+import { projectToolsText } from "./projectToolsText";
 import type { Strings } from "./i18n";
 import s from "./FilesPanel.module.css";
 
@@ -15,7 +18,10 @@ function sizeText(bytes: number, t: Strings) {
 /** The task folder's files, and a read-only look inside one. Never runs anything. */
 export function FilesPanel({ t, taskId, version, onNotice, openRequest, language = "en", onPreview }: { t: Strings; taskId: string; version: number; onNotice: (message: string) => void; openRequest?: { path: string; n: number } | null; language?: Language; onPreview?: (page: string) => void }) {
   const tasks = bridge.tasks;
+  const openMenu = useContextMenu();
   const ar = language === "ar";
+  const toolsText = projectToolsText(language);
+  const [handoff, setHandoff] = useState(false);
   const groups = [
     { label: ar ? "صفحات الويب" : "Web pages", matches: (file: string) => /\.html?$/i.test(file) },
     { label: ar ? "الصور" : "Images", matches: (file: string) => IMAGE.test(file) },
@@ -63,9 +69,22 @@ export function FilesPanel({ t, taskId, version, onNotice, openRequest, language
 
   if (!tasks) return null;
 
+  const openFile = (file: string) => {
+    if (/\.html?$/i.test(file) && onPreview) onPreview(file);
+    else setOpen(file);
+  };
+  const fileActions = (file: string): MenuItem[] => [
+    { label: t.context.exportFile, icon: "download", onSelect: () => void exportFile(file) },
+    { label: t.files.showInFolder, icon: "folder", onSelect: () => tasks.showFile({ taskId, path: file }) },
+    { label: t.context.copyPath, icon: "copy", onSelect: () => { void copyText(file).catch(() => {}); } },
+  ];
+
   if (open) {
     return (
-      <div className={s.viewer}>
+      <div className={s.viewer} onContextMenu={(event) => openMenu(event, t.context.openFile, [
+        { label: t.files.back, icon: "arrowRight", onSelect: () => setOpen(null) },
+        ...fileActions(open),
+      ])}>
         <div className={s.bar}>
           <Button variant="ghost" size="sm" icon="arrowRight" className={s.back} onClick={() => setOpen(null)}>{t.files.back}</Button>
           <span className={s.name} dir="ltr" title={open}>{open}</span>
@@ -83,10 +102,15 @@ export function FilesPanel({ t, taskId, version, onNotice, openRequest, language
   }
 
   return (
-    <div className={s.list}>
+    <div className={s.list} onContextMenu={(event) => openMenu(event, t.files.filesWord, [
+      { label: t.files.openFolder, icon: "folder", onSelect: () => tasks.openFolder({ taskId }) },
+      ...(files?.length ? [{ label: toolsText.handoff, icon: "download" as const, onSelect: () => setHandoff(true) }] : []),
+      ...(files?.length && !zipping ? [{ label: t.files.saveZip, icon: "download" as const, onSelect: saveZip }] : []),
+    ])}>
       <div className={s.bar}>
         <span className={s.count}>{files ? `${files.length} ${files.length === 1 ? t.files.file : t.files.filesWord}` : ""}</span>
         <span className={s.barActions}>
+          {!!files?.length && <Button variant="ghost" size="sm" onClick={() => setHandoff(true)}>{toolsText.handoff}</Button>}
           {!!files?.length && <Button variant="ghost" size="sm" icon="download" onClick={saveZip} disabled={zipping}>{zipping ? t.files.zipping : t.files.saveZip}</Button>}
           <Button variant="ghost" size="sm" icon="folder" onClick={() => tasks.openFolder({ taskId })}>{t.files.openFolder}</Button>
         </span>
@@ -103,8 +127,11 @@ export function FilesPanel({ t, taskId, version, onNotice, openRequest, language
           {group.items.map((f) => {
             const slash = f.path.lastIndexOf("/");
             return (
-              <li key={f.path} className={s.deliverable}>
-                <button type="button" className={s.item} onClick={() => /\.html?$/i.test(f.path) && onPreview ? onPreview(f.path) : setOpen(f.path)}>
+              <li key={f.path} className={s.deliverable} onContextMenu={(event) => openMenu(event, t.context.openFile, [
+                { label: t.context.openFile, icon: "file", onSelect: () => openFile(f.path) },
+                ...fileActions(f.path),
+              ])}>
+                <button type="button" className={s.item} onClick={() => openFile(f.path)}>
                   <Icon name={IMAGE.test(f.path) ? "image" : "file"} size={16} />
                   <span className={s.path} dir="ltr">
                     {slash > 0 && <span className={s.dir}>{f.path.slice(0, slash + 1)}</span>}
@@ -119,6 +146,8 @@ export function FilesPanel({ t, taskId, version, onNotice, openRequest, language
         </ul>
         </section>)
       )}
+      {handoff && files && <HandoffDialog taskId={taskId} files={files} language={language} onClose={() => setHandoff(false)}
+        onSaved={(count) => { setHandoff(false); onNotice(t.files.zipSaved.replace("{count}", String(count))); }} />}
     </div>
   );
 }

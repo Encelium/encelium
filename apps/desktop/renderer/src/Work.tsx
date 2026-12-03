@@ -1,19 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
-  BidiText, Button, Composer, Icon, IconButton, Markdown, Message, PermissionPrompt, PlanCard, RewindTimeline, Segmented, StatusIcon, Toast,
+  BidiText, Button, Composer, Icon, IconButton, Markdown, Message, PermissionPrompt, PlanCard, Segmented, StatusIcon, Toast,
   type RewindItem,
 } from "@encelium/ui";
-import { bridge, type Attachment, type Language, type StoredEvent } from "./bridge";
+import { bridge, type Attachment, type Language, type ProjectBrief, type ReviewProposal, type StoredEvent } from "./bridge";
 import { useAttachments } from "./useAttachments";
 import { VariantsDialog, previewUrl, variantPages, variantRequest } from "./ResultStudio";
 import { FilesPanel } from "./FilesPanel";
 import { useRememberedNumber } from "./useLayout";
 import { Splitter } from "./Splitter";
 import { Compare } from "./Compare";
-import { CheckToggle, useCheckResult } from "./CheckToggle";
+import { CheckToggle, ReviewToggle, useCheckResult, useReviewMode } from "./CheckToggle";
 import { QuestionCard } from "./QuestionCard";
 import { SmartActions } from "./SmartActions";
 import { SignInDialog } from "./SignInDialog";
+import { copyText, useContextMenu } from "./ContextMenu";
+import { BriefDialog, ChatOutline, ReviewDialog } from "./ProjectTools";
+import { projectToolsText } from "./projectToolsText";
+import { desktopText, FileTrail, RewindFilmstrip, Scratchpad, type FileTrailEntry } from "./DesktopTools";
 import type { Strings } from "./i18n";
 import type { AgentEngine, AgentEvent, AgentRun } from "./agent/types";
 import s from "./Work.module.css";
@@ -23,7 +27,7 @@ const approvalTone = (event: PermissionEvent) => event.level === "risky" ? "care
 type PlanEvent = Extract<AgentEvent, { type: "plan" }>;
 
 type Item =
-  | { kind: "user"; id: string; text: string; attachments?: string[]; pointed?: string }
+  | { kind: "user"; id: string; text: string; attachments?: string[]; pointed?: string; quote?: string; edited?: boolean }
   | { kind: "assistant"; id: string; text: string }
   | { kind: "plan"; id: string; plan: PlanEvent }
   | { kind: "activity"; id: string; text: string }
@@ -34,6 +38,8 @@ type Item =
 
 interface Checkpoint { id: string; label: string; at: number }
 interface Status { phase: "thinking" | "working"; text: string }
+
+export type DesktopPanel = "preview" | "files" | "rewind" | "outline" | "scratch" | "trail";
 
 export interface WorkProps {
   t: Strings;
@@ -52,6 +58,7 @@ export interface WorkProps {
   detail?: "full" | "short";
   modelLabel?: string;
   onOpenModel?: () => void;
+  panelRequest?: { tab: DesktopPanel; serial: number } | null;
   /** The right panel: docked beside the chat, or slid over it in small windows. */
   panel?: { open: boolean; mode: "docked" | "overlay"; onClose: () => void; onOpen: () => void };
 }
@@ -110,7 +117,7 @@ function CopyButton({ t, text }: { t: Strings; text: string }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
-      await (bridge.copyText ? bridge.copyText(text) : navigator.clipboard.writeText(text));
+      await copyText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 1600);
     } catch { /* clipboard unavailable: nothing to do */ }
@@ -122,7 +129,41 @@ function CopyButton({ t, text }: { t: Strings; text: string }) {
   );
 }
 
-export function Work({ t, taskId, prompt, folder, attachments, folderName, language, engine, detail = "full", modelLabel, onOpenModel, panel = { open: true, mode: "docked", onClose: () => {}, onOpen: () => {} } }: WorkProps) {
+function MessageEditor({ t, original, replace, disabled, onCancel, onSend }: {
+  t: Strings; original: string; replace: boolean; disabled: boolean; onCancel: () => void; onSend: (text: string) => void;
+}) {
+  const [text, setText] = useState(original);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const hint = useId();
+  const changed = !!text.trim() && text.trim() !== original.trim();
+  const send = () => { if (changed && !disabled) onSend(text.trim()); };
+  useEffect(() => {
+    field.current?.focus();
+    field.current?.setSelectionRange(original.length, original.length);
+  }, [original]);
+
+  return (
+    <form className={s.editMessage} onSubmit={(event) => { event.preventDefault(); send(); }}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onCancel(); }
+        if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); send(); }
+      }}>
+      <textarea ref={field} value={text} dir="auto" rows={3} aria-label={t.messageEdit.edit} aria-describedby={hint}
+        onChange={(event) => setText(event.target.value)} />
+      <p id={hint}>{replace ? t.messageEdit.latestHint : t.messageEdit.followUpHint}</p>
+      <div className={s.editActions}>
+        <Button variant="ghost" size="sm" onClick={onCancel}>{t.cancel}</Button>
+        <Button type="submit" variant="primary" size="sm" disabled={!changed || disabled}>{replace ? t.messageEdit.resend : t.messageEdit.followUp}</Button>
+      </div>
+    </form>
+  );
+}
+
+export function Work({ t, taskId, prompt, folder, attachments, folderName, language, engine, detail = "full", modelLabel, onOpenModel, panelRequest, panel = { open: true, mode: "docked", onClose: () => {}, onOpen: () => {} } }: WorkProps) {
+  const openMenu = useContextMenu();
+  const toolsText = projectToolsText(language);
+  const desk = desktopText(language);
   const [chatWidth, setChatWidth] = useRememberedNumber("encelium.chatWidth", 480);
   const workRef = useRef<HTMLElement>(null);
   const [items, setItems] = useState<Item[]>([]);
@@ -141,8 +182,33 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
       setNotice(language === "ar" ? "تعذّر عرض نقطة التراجع." : "Couldn’t inspect this Rewind point.");
     }
   };
-  const [tab, setTab] = useState<"preview" | "files" | "rewind">("files");
+  const [tab, setTab] = useState<DesktopPanel>("files");
+  const [trail, setTrail] = useState<FileTrailEntry[]>([]);
+  useEffect(() => { if (panelRequest) setTab(panelRequest.tab); }, [panelRequest]);
+  const [outlineActive, setOutlineActive] = useState("");
+  const [quote, setQuote] = useState<string | null>(null);
+  const [brief, setBrief] = useState<ProjectBrief>({ text: "", enabled: false });
+  const [briefOpen, setBriefOpen] = useState(false);
+  const [proposal, setProposal] = useState<ReviewProposal | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewMode, setReviewMode] = useReviewMode();
   const [notice, setNotice] = useState<string | null>(null);
+  const refreshReview = useCallback(async () => {
+    try { setProposal(await bridge.agent?.review({ taskId }) ?? null); }
+    catch { setNotice(projectToolsText(language).failed); }
+  }, [language, taskId]);
+  useEffect(() => { void refreshReview(); }, [refreshReview]);
+  useEffect(() => {
+    let live = true;
+    bridge.tasks?.getBrief({ taskId }).then((value) => { if (live) setBrief(value); }).catch(() => {});
+    return () => { live = false; };
+  }, [taskId, running]);
+  const openBrief = async () => {
+    try {
+      const value = await bridge.tasks?.getBrief({ taskId });
+      if (value) { setBrief(value); setBriefOpen(true); }
+    } catch { setNotice(toolsText.failed); }
+  };
   useEffect(() => { if (!notice) return; const timer = setTimeout(() => setNotice(null), 6000); return () => clearTimeout(timer); }, [notice]); // notices fade on their own
   // The quota wall: when a run fails, ask the gateway if a sign-in bonus is on offer.
   const [offerPerDay, setOfferPerDay] = useState<number | null>(null);
@@ -160,6 +226,7 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
   const [pageVersion, setPageVersion] = useState(0);
   const [comparing, setComparing] = useState(false);
   const [draft, setDraft] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [check, setCheck] = useCheckResult();
   const [focusRequest, setFocusRequest] = useState(0);
   const [queue, setQueue] = useState<string[]>([]);
@@ -190,7 +257,20 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
     const planId = `plan-${n}`;
     switch (e.type) {
       case "user":
-        setItems((prev) => [...prev, { kind: "user", id: `user-${n}`, text: e.text, attachments: e.attachments, pointed: "pointed" in e ? e.pointed : undefined }]);
+        setItems((prev) => [...prev, { kind: "user", id: `user-${n}`, text: e.text, attachments: e.attachments, pointed: e.pointed, quote: e.quote }]);
+        break;
+      case "user-edited":
+        pointOfRun.current.delete(n);
+        setItems((prev) => {
+          let at = prev.length - 1;
+          while (at >= 0 && prev[at]?.kind !== "user") at--;
+          const item = prev[at];
+          if (!item || item.kind !== "user") return prev;
+          return [...prev.slice(0, at), { ...item, text: e.text, edited: true }];
+        });
+        break;
+      case "review-ready":
+        if (live) { void refreshReview(); setReviewOpen(true); }
         break;
       case "status":
         setStatus({ phase: e.phase, text: e.text });
@@ -250,6 +330,14 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
         pointOfRun.current.set(n, e.id); // "Undo" under that request's answer goes back to here
         setCheckpoints((prev) => [...prev, { id: e.id, label: e.label, at: e.at }]);
         break;
+      case "activity": {
+        const inside = (file: string) => !/^(?:[a-z]:|[\\/])/i.test(file) && !file.split(/[\\/]/).includes("..");
+        const file = e.file;
+        if (file && inside(file.path) && (!file.to || inside(file.to))) {
+          setTrail((previous) => [...previous, { ...file, turn: n }]);
+        }
+        break;
+      }
       case "restored":
         setCheckpoints((prev) => { const i = prev.findIndex((c) => c.id === e.checkpointId); return i === -1 ? prev : prev.slice(0, i); });
         break;
@@ -281,24 +369,25 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
         void checkOffer(); // maybe the day's free runs ran out and a sign-in bonus applies
         break;
     }
-  }, []);
+  }, [refreshReview]);
 
-  const startRun = useCallback((text: string, files?: Attachment[], retry = false, point?: { label: string; context: string }) => {
+  const startRun = useCallback((text: string, files?: Attachment[], retry = false, point?: { label: string; context: string }, editLast?: string, quoted?: string) => {
     // A retry belongs to the same request: same number, no new message, the error goes away.
-    const n = retry ? Math.max(counter.current, 1) : ++counter.current;
+    const n = retry || editLast !== undefined ? Math.max(counter.current, 1) : ++counter.current;
     unsubRef.current?.();
     setItems((prev) => prev.filter((i) => i.kind !== "suggestions"));
     if (retry) apply({ type: "retried" }, n);
-    else apply({ type: "user", text, attachments: files?.length ? files.map((f) => f.name) : undefined, pointed: point?.label }, n);
+    else if (editLast === undefined) apply({ type: "user", text, attachments: files?.length ? files.map((f) => f.name) : undefined, pointed: point?.label, quote: quoted }, n);
     setRunning(true);
     setStatus(null);
     setQuietStatus(n === 1);
     stuck.current = true;
-    const run = engine.start(text, { language, folder: firstRun.current ? folder : undefined, folderName: firstRun.current ? folderName : undefined, attachments: files, check, retry, pointed: point, detail });
+    const run = engine.start(text, { language, folder: firstRun.current ? folder : undefined, folderName: firstRun.current ? folderName : undefined,
+      attachments: files, check, retry, editLast, review: reviewMode && !files?.length, quote: quoted, pointed: point, detail });
     firstRun.current = false;
     runRef.current = run;
     unsubRef.current = run.onEvent((e) => apply(e, n, true));
-  }, [engine, language, folder, folderName, apply, check, detail]);
+  }, [engine, language, folder, folderName, apply, check, detail, reviewMode]);
 
   // New task: start it. Saved task: show what happened, then wait for a follow-up.
   useEffect(() => {
@@ -323,6 +412,7 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
     counter.current = 0;
     setItems([]);
     setCheckpoints([]);
+    setTrail([]);
     if (prompt !== undefined) {
       startRun(prompt, attachments);
     } else if (bridge.tasks) {
@@ -371,7 +461,7 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
       const found = preferredPage && pages.has(preferredPage) && /\.html?$/i.test(preferredPage) ? preferredPage : defaultPage ?? (both ? variantPages[0] : null);
       setPage(found);
       setPageVersion((v) => v + 1);
-      if (found && !hadPage.current) setTab("preview"); // first time there's something to see
+      if (found && !hadPage.current) setTab((current) => current === "files" ? "preview" : current);
       if (!found) setTab((current) => (current === "preview" ? "files" : current)); // the page went away
       hadPage.current = !!found;
     };
@@ -428,7 +518,7 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
 
   // Requests typed while the agent works wait here, and start one by one when it's done.
   useEffect(() => {
-    if (running || queue.length === 0) return;
+    if (running || reviewOpen || proposal || queue.length === 0) return;
     const last = items[items.length - 1];
     const finishedWell = !!last && (last.kind === "suggestions" || (last.kind === "activity" && last.id.startsWith("done-")));
     if (!finishedWell) return; // after an error or a stop, the queue waits for the person
@@ -436,9 +526,10 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
     setQueue(rest);
     startRun(next!);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [running, queue, items]);
+  }, [running, queue, items, reviewOpen, proposal]);
 
-  const lastRequest = [...items].reverse().find((i): i is Extract<Item, { kind: "user" }> => i.kind === "user")?.text;
+  const latestUser = [...items].reverse().find((i): i is Extract<Item, { kind: "user" }> => i.kind === "user");
+  const lastRequest = latestUser?.text;
 
   // Rough progress for the current request, from its plan: done steps count fully, the active one half.
   const plan = running ? items.find((i): i is Extract<Item, { kind: "plan" }> => i.kind === "plan" && i.id === `plan-${counter.current}`)?.plan : undefined;
@@ -487,23 +578,63 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
       style={{ "--chat-width": `${chatWidth}px` } as React.CSSProperties}
     >
       <section className={s.chat}>
-        <div ref={listRef} className={s.list} role="log" aria-live="polite" aria-label={t.work.messages} onScroll={onScroll}>
+        <div ref={listRef} className={s.list} role="log" aria-live="polite" aria-label={t.work.messages} onScroll={onScroll}
+          onContextMenu={(event) => openMenu(event, t.work.messages, [
+            ...(items.length ? [{ label: t.context.latest, icon: "arrowRight" as const, onSelect: () => {
+              const list = listRef.current;
+              if (list) list.scrollTop = list.scrollHeight;
+            } }] : []),
+            ...(bridge.tasks ? [{ label: t.openFolder, icon: "folder" as const, onSelect: () => bridge.tasks?.openFolder({ taskId }) }] : []),
+          ])}>
           {items.map((item, index) => {
             switch (item.kind) {
-              case "user":
+              case "user": {
+                const point = pointOfRun.current.get(Number(item.id.slice(5)));
+                const canUndo = point && !running && checkpoints.some((c) => c.id === point);
+                const canEdit = !!item.text && !running && !proposal;
+                const isEditing = item.id === editingId;
+                const replace = item === latestUser && !item.attachments?.length && !item.pointed && !item.quote;
+                const edit = () => {
+                  if (!canEdit) return;
+                  setEditingId(item.id);
+                };
                 return (
-                  <div key={item.id} className={s.userTurn}>
-                    {(() => {
-                      // "Undo from here": files back to how they were before this request (Rewind keeps a way back).
-                      const n = Number(item.id.slice(5));
-                      const point = pointOfRun.current.get(n);
-                      return point && !running && checkpoints.some((c) => c.id === point) ? (
+                  <div key={item.id} id={`turn-${item.id}`} tabIndex={-1} className={s.userTurn} onContextMenu={(event) => openMenu(event, t.work.messages, [
+                    ...(canEdit && !isEditing ? [{ label: t.messageEdit.edit, icon: "pencil" as const, onSelect: edit }] : []),
+                    ...(item.text ? [
+                      { label: t.context.copyMessage, icon: "copy" as const, onSelect: () => { void copyText(item.text).catch(() => {}); } },
+                      { label: t.context.draft, icon: "pencil" as const, onSelect: () => {
+                        setDraft((draft) => draft ? `${draft}\n${item.text}` : item.text);
+                        setFocusRequest((n) => n + 1);
+                      } },
+                    ] : []),
+                    ...(canUndo ? [{ label: t.work.undoFromHere, icon: "rewind" as const, onSelect: () => restoreTo(point) }] : []),
+                  ])}>
+                    {canUndo && (
                         <button type="button" className={s.undoFromHere} onClick={() => restoreTo(point)} title={t.work.undoFromHereHint}>
                           <Icon name="rewind" size={12} />{t.work.undoFromHere}
                         </button>
-                      ) : null;
-                    })()}
-                    {item.text && <Message role="user"><p dir="auto"><BidiText text={item.text} /></p></Message>}
+                    )}
+                    {item.quote && <blockquote className={s.sentQuote} dir="auto">{item.quote}</blockquote>}
+                    {isEditing ? <MessageEditor key={item.id} t={t} original={item.text} replace={replace} disabled={running}
+                      onCancel={() => {
+                        setEditingId(null);
+                        requestAnimationFrame(() => workRef.current?.querySelector<HTMLButtonElement>(`[data-edit-message="${item.id}"]`)?.focus({ preventScroll: true }));
+                      }}
+                      onSend={(text) => {
+                        if (running || proposal || engine.active?.()) return;
+                        setEditingId(null);
+                        startRun(text, undefined, false, undefined, replace ? item.text : undefined);
+                      }} /> : (
+                      <>
+                        {item.text && <Message role="user"><p dir="auto"><BidiText text={item.text} /></p></Message>}
+                        {(canEdit || item.edited) && <div className={s.messageTools}>
+                          {item.edited && <span>{t.messageEdit.edited}</span>}
+                          {canEdit && <button type="button" className={s.editControl} data-edit-message={item.id}
+                            aria-label={t.messageEdit.edit} title={t.messageEdit.edit} onClick={edit}><Icon name="pencil" size={14} /></button>}
+                        </div>}
+                      </>
+                    )}
                     {item.pointed && <span className={s.pointedSent} dir="auto"><Icon name="search" size={12} />{item.pointed}</span>}
                     {item.attachments?.length ? (
                       <ul className={s.sentFiles} aria-label={t.attachedFiles}>
@@ -516,17 +647,33 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
                     ) : null}
                   </div>
                 );
+              }
               case "assistant": {
                 // A note made while working (more work follows) is quiet; the final answer is full size.
                 const next = items[index + 1];
                 const note = !!next && (next.kind === "plan" || next.kind === "permission");
                 // The agent's last "NEXT: a | b | c" line becomes the "What next?" buttons; it isn't shown as text.
                 const shown = item.text.replace(/(?:^|\n)[ \t>*_]*NEXT\s*[:：][^\n]*\s*$/, "").trimEnd();
-                if (note) return <Message key={item.id} role="assistant" className={s.note}><Markdown text={shown} /></Message>;
+                const quoteReply = (node: HTMLElement) => {
+                  const selection = window.getSelection();
+                  return (selection?.anchorNode && selection.focusNode && node.contains(selection.anchorNode) && node.contains(selection.focusNode)
+                    ? selection.toString().trim() || shown : shown).slice(0, 2000);
+                };
+                const useQuote = (text: string) => { setQuote(text); setFocusRequest((n) => n + 1); };
                 return (
-                  <div key={item.id} className={s.answer}>
-                    <Message role="assistant"><Markdown text={shown} /></Message>
-                    {(next || !running) && <div className={s.answerActions}><CopyButton t={t} text={shown} /></div>}
+                  <div key={item.id} className={s.answer} onContextMenu={(event) => {
+                    const quoted = quoteReply(event.currentTarget);
+                    openMenu(event, t.work.messages, shown ? [
+                      { label: t.context.copyReply, icon: "copy", onSelect: () => { void copyText(shown).catch(() => {}); } },
+                      ...(!running && quoted ? [{ label: toolsText.quote, icon: "repeat" as const, onSelect: () => useQuote(quoted) }] : []),
+                    ] : []);
+                  }}>
+                    <Message role="assistant" className={note ? s.note : undefined}><Markdown text={shown} /></Message>
+                    {!note && (next || !running) && <div className={s.answerActions}>
+                      <CopyButton t={t} text={shown} />
+                      {!running && shown && <Button variant="ghost" size="sm" icon="repeat" onMouseDown={(event) => event.preventDefault()}
+                        onClick={(event) => useQuote(quoteReply(event.currentTarget.closest<HTMLElement>(`.${s.answer}`) ?? event.currentTarget))}>{toolsText.quote}</Button>}
+                    </div>}
                   </div>
                 );
               }
@@ -588,7 +735,12 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
                 );
               case "error":
                 return (
-                  <div key={item.id} className={s.errorBlock}>
+                  <div key={item.id} className={s.errorBlock} onContextMenu={(event) => openMenu(event, t.work.messages, [
+                    { label: t.context.copyMessage, icon: "copy", onSelect: () => { void copyText(item.message).catch(() => {}); } },
+                    ...(index === items.length - 1 && !running && lastRequest ? [
+                      { label: t.work.tryAgain, icon: "repeat" as const, onSelect: () => startRun(lastRequest, undefined, true) },
+                    ] : []),
+                  ])}>
                     <Message role="assistant">{item.message}</Message>
                     {item.suggestion && <p className={s.suggestion} dir="auto">{item.suggestion}</p>}
                     {item.details && <ErrorDetails t={t} details={item.details} />}
@@ -616,6 +768,13 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
         </div>
 
         <div className={s.footer}>
+          {proposal && <Button variant="secondary" icon="file" onClick={() => setReviewOpen(true)}>
+            {toolsText.pending.replace("{count}", String(proposal.files.length))}
+          </Button>}
+          {quote && <div className={s.quotedDraft}>
+            <div><strong>{toolsText.quoteLabel}</strong><p dir="auto">{quote}</p></div>
+            <IconButton icon="close" size="sm" label={toolsText.removeQuote} onClick={() => setQuote(null)} />
+          </div>}
           {!running && <div>
             <Button variant="ghost" size="sm" onClick={() => {
               if (hasVariants) setVariantsOpen(true);
@@ -672,6 +831,13 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
             </div>
           )}
           <Composer
+            disabled={!!proposal || reviewOpen || (running && !!quote)}
+            onContextMenu={files.available ? (event) => openMenu(event, t.work.followUpPlaceholder, [
+              { label: t.attach, icon: "paperclip", onSelect: files.choose },
+            ]) : undefined}
+            onAttachmentContextMenu={(event, attachment) => openMenu(event, t.attachedFiles, [
+              { label: t.removeAttachment, icon: "close", onSelect: () => files.remove(attachment.id) },
+            ])}
             value={draft}
             onValueChange={setDraft}
             focusRequest={focusRequest}
@@ -681,13 +847,18 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
             attachLabel={t.attach}
             onSubmit={(text) => {
               if (running) { setQueue((q) => [...q, text]); return; } // waits its turn
-              startRun(text, files.files, false, pointed ? { label: pointLabel, context: pointContext } : undefined);
-              files.clear(); setPointed(null);
+              startRun(text, files.files, false, pointed ? { label: pointLabel, context: pointContext } : undefined, undefined, quote ?? undefined);
+              files.clear(); setPointed(null); setQuote(null);
             }}
             onAttach={files.available ? files.choose : undefined}
             onDropFiles={files.available ? files.drop : undefined}
             onPasteImages={files.available ? files.paste : undefined}
-            extra={<CheckToggle t={t} on={check} onChange={setCheck} disabled={running} />}
+            extra={<CheckToggle t={t} on={check} onChange={setCheck} disabled={running || (reviewMode && !files.files.length)} />}
+            options={bridge.agent && <>
+              <ReviewToggle language={language} on={reviewMode} onChange={setReviewMode} withFiles={!!files.files.length} disabled={running || !!proposal} />
+              <Button variant="ghost" size="sm" icon="file" onClick={() => void openBrief()}>{brief.enabled ? toolsText.briefIncluded : toolsText.brief}</Button>
+              <Button variant="ghost" size="sm" icon="sidebarRight" onClick={() => { setTab("outline"); panel.onOpen(); }}>{toolsText.outline}</Button>
+            </>}
             attachments={files.chips}
             onRemoveAttachment={files.remove}
             removeLabel={t.removeAttachment}
@@ -699,7 +870,12 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
         <Splitter label={t.layout.resize} width={chatWidth} onChange={setChatWidth} containerRef={workRef} min={340} minAfter={320} initial={480} />
       )}
       {panel.open && panel.mode === "overlay" && <div className={s.scrim} onClick={panel.onClose} />}
-      {panel.open && <aside className={[s.panel, panel.mode === "overlay" ? s.panelOver : ""].filter(Boolean).join(" ")}>
+      {panel.open && <aside className={[s.panel, panel.mode === "overlay" ? s.panelOver : ""].filter(Boolean).join(" ")}
+        onContextMenu={(event) => openMenu(event, t.work.panelTabs, [
+          { label: desk.scratch, icon: "pencil", onSelect: () => setTab("scratch") },
+          { label: desk.fileTrail, icon: "file", onSelect: () => setTab("trail") },
+          { label: t.layout.hidePanel, icon: "sidebarRight", onSelect: panel.onClose },
+        ])}>
         <div className={s.panelHead}>
           <Segmented
             ariaLabel={t.work.panelTabs}
@@ -710,12 +886,36 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
               ...(page && bridge.tasks ? [{ value: "preview" as const, label: t.work.tabPreview }] : []),
               { value: "files", label: language === "ar" ? "النتائج" : "Deliverables" },
               { value: "rewind", label: t.work.tabRewind },
+              ...(tab === "outline" ? [{ value: "outline" as const, label: toolsText.outline }] : []),
+              ...(tab === "scratch" ? [{ value: "scratch" as const, label: desk.scratch }] : []),
+              ...(tab === "trail" ? [{ value: "trail" as const, label: desk.fileTrail }] : []),
             ]}
           />
           <IconButton icon="close" size="sm" label={t.layout.hidePanel} className={s.panelClose} onClick={panel.onClose} />
         </div>
         <div key={tab} className={`${s.panelBody} ${s.tabBody}`}>
-          {tab === "files" && bridge.tasks ? (
+          {tab === "scratch" ? (
+            <Scratchpad taskId={taskId} language={language} onDraft={(note) => {
+              setDraft((draft) => draft ? `${draft}\n\n${note}` : note);
+              if (panel.mode === "overlay") panel.onClose();
+              setFocusRequest((n) => n + 1);
+            }} />
+          ) : tab === "trail" ? (
+            <FileTrail entries={trail} language={language} onOpen={(path) => {
+              setFileToOpen((prev) => ({ path, n: (prev?.n ?? 0) + 1 }));
+              setTab("files");
+            }} />
+          ) : tab === "outline" ? (
+            <ChatOutline turns={items.filter((item): item is Extract<Item, { kind: "user" }> => item.kind === "user")}
+              active={outlineActive} language={language} onJump={(id) => {
+                const turn = document.getElementById(`turn-${id}`);
+                if (!turn) return;
+                setOutlineActive(id);
+                if (panel.mode === "overlay") panel.onClose();
+                turn.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+                turn.focus({ preventScroll: true });
+              }} />
+          ) : tab === "files" && bridge.tasks ? (
             <FilesPanel t={t} language={language} taskId={taskId} version={pageVersion} onNotice={setNotice} openRequest={fileToOpen} onPreview={(file) => {
               setPreferredPage(file);
               setPage(file);
@@ -724,7 +924,12 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
             }} />
           ) : tab === "preview" || tab === "files" ? (
             page && bridge.tasks ? (
-              <div className={s.preview}>
+              <div className={s.preview} onContextMenu={(event) => openMenu(event, t.work.tabPreview, [
+                { label: t.work.openInBrowser, icon: "browser", onSelect: () => bridge.tasks?.openPreview({ taskId, page }) },
+                { label: t.context.reloadPreview, icon: "repeat", onSelect: () => setPageVersion((n) => n + 1) },
+                ...(!comparing ? [{ label: picking ? t.work.pointCancel : t.work.point, icon: "search" as const, onSelect: () => setPicking((p) => !p) }] : []),
+                ...(checkpoints.length ? [{ label: t.work.compare, icon: "rewind" as const, onSelect: () => setComparing((c) => !c) }] : []),
+              ])}>
                 <div className={s.previewBar}>
                   <span className={s.previewPage} dir="ltr">{page}</span>
                   <span className={s.previewActions}>
@@ -775,18 +980,16 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
             </div>
           ) : (
             <>
-              <RewindTimeline items={rewindItems} restoreLabel={t.work.restoreHere} onRestore={restoreTo} />
+              <RewindFilmstrip items={rewindItems} selected={inspection?.id} running={running} restoreLabel={t.work.restoreHere}
+                onSelect={(item) => { if (item.current) setInspection(null); else void inspectVersion(item.id); }}
+                onRestore={restoreTo} onContextMenu={(event, item) => openMenu(event, t.work.tabRewind, [
+                ...(!item.current && bridge.tasks?.inspectRewind && checkpoints.some((point) => point.id === item.id) ? [
+                  { label: t.context.inspectPoint, icon: "search" as const, onSelect: () => void inspectVersion(item.id) },
+                ] : []),
+                ...(!item.current && !running ? [{ label: t.work.restoreHere, icon: "rewind" as const, onSelect: () => restoreTo(item.id) }] : []),
+              ])} />
               {bridge.tasks?.inspectRewind && (
                 <div className={s.rewindInspection}>
-                  <label>{language === "ar" ? "افحص نقطة تراجع" : "Inspect a Rewind point"}
-                    <select value={inspection?.id ?? ""} onChange={(event) => {
-                      if (event.target.value) void inspectVersion(event.target.value);
-                      else setInspection(null);
-                    }}>
-                      <option value="">—</option>
-                      {[...checkpoints].reverse().map((point) => <option key={point.id} value={point.id}>{timeFormat.format(point.at)} · {point.label}</option>)}
-                    </select>
-                  </label>
                   {inspection && (inspection.files.length ? (
                     <>
                       <label>{language === "ar" ? "ملف" : "File"}
@@ -830,6 +1033,19 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
         onClose={() => setSigninOpen(false)}
         onDone={(message) => { setNotice(message); setOfferPerDay(null); void checkOffer(); }}
       />
+      {reviewOpen && proposal && <ReviewDialog key={proposal.files.map((file) => file.path).join("\0")}
+        taskId={taskId} proposal={proposal} language={language} onClose={() => setReviewOpen(false)} onFinished={(result) => {
+          if (result.checkpoint) setCheckpoints((prev) => [...prev, result.checkpoint!]);
+          if (result.changes.length) setTrail((prev) => [...prev, ...result.changes.map((file) => ({ ...file, turn: counter.current }))]);
+          if (result.applied) setPageVersion((n) => n + 1);
+          if (!result.remaining) { setProposal(null); setReviewOpen(false); }
+          else void refreshReview();
+          const notices = [result.applied ? toolsText.applied.replace("{count}", String(result.applied)) : "",
+            result.skipped.length ? toolsText.skipped.replace("{count}", String(result.skipped.length)) : ""].filter(Boolean);
+          if (notices.length) setNotice(notices.join(" "));
+        }} />}
+      {briefOpen && <BriefDialog taskId={taskId} initial={brief} language={language} onClose={() => setBriefOpen(false)}
+        onSaved={(value) => { setBrief(value); setBriefOpen(false); setNotice(toolsText.briefSaved); }} />}
     </main>
   );
 }

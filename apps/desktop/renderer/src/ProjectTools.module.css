@@ -1,0 +1,20 @@
+.hint { color: var(--color-text-muted); margin: 0 0 var(--space-3); font-size: var(--text-sm); }
+.field { display: grid; gap: var(--space-2); }
+.field textarea { font: inherit; padding: var(--space-2) var(--space-3); min-width: 0; width: 100%; resize: vertical; background: var(--color-bg); color: var(--color-text); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); }
+.files { list-style: none; padding: var(--space-1) var(--space-2); margin: 0 0 var(--space-3); max-height: 180px; overflow-y: auto; background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius-lg); }
+.files li { display: flex; align-items: center; gap: var(--space-1); overflow-wrap: anywhere; }
+.fileButton { display: flex; justify-content: space-between; gap: var(--space-2); flex: 1; text-align: start; min-width: 0; padding: var(--space-2); border: 0; border-radius: var(--radius-sm); font: inherit; font-size: var(--text-sm); background: transparent; color: var(--color-text); cursor: pointer; }
+.fileButton[aria-pressed="true"], .fileButton:hover { background: var(--color-accent-soft); }
+.fileButton span { color: var(--color-text-subtle); flex-shrink: 0; }
+.changes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: var(--space-2); }
+.changes > div { min-width: 0; }
+.changes h3 { margin: 0 0 var(--space-1); font-size: var(--text-sm); color: var(--color-text); }
+.changes pre { margin: 0; min-height: 44px; max-height: 170px; overflow: auto; text-align: left; padding: var(--space-2); border-radius: var(--radius-sm); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-xs); }
+.removed { background: var(--color-risky-soft); color: var(--color-risky-text); }
+.added { background: var(--color-safe-soft); color: var(--color-safe-text); }
+.error { color: var(--color-risky-text); }
+.outline { display: grid; gap: var(--space-1); padding: 0; margin: 0; list-style: none; }
+.outline button { width: 100%; display: flex; gap: var(--space-2); align-items: center; text-align: start; color: var(--color-text); font: inherit; font-size: var(--text-sm); cursor: pointer; background: transparent; border: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); }
+.outline button svg { flex: none; color: var(--color-accent); }
+.outline button:hover, .outline button[aria-current] { background: var(--color-accent-soft); }
+.outline button span { overflow-wrap: anywhere; }

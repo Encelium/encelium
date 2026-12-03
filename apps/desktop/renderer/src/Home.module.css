@@ -3,7 +3,9 @@
   overflow-y: auto;
   overflow-x: clip; /* the moon may hang past the edge; never a sideways scrollbar */
   padding: var(--space-16) var(--space-12) var(--space-10);
+  background: radial-gradient(ellipse 500px 320px at 78% 12%, var(--desktop-wash), transparent), var(--color-bg);
 }
+.main:dir(rtl) { background-image: radial-gradient(ellipse 500px 320px at 22% 12%, var(--desktop-wash), transparent); }
 .column {
   max-width: 760px;
   margin-inline: auto;
@@ -55,9 +57,7 @@
 }
 
 /* The home screen settles in, top to bottom. */
-.titles, .composer, .recipes, .privacy { animation: homeIn 520ms var(--ease-out) both; }
-.composer { animation-delay: 60ms; }
-.recipes { animation-delay: 140ms; }
-.privacy { animation-delay: 280ms; }
-@keyframes homeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .titles, .composer, .recipes, .privacy { animation: none; } }
+.titles, .composer, .recipes { animation: homeIn var(--duration-enter) var(--ease-out) both; }
+.recipes { animation-delay: 40ms; }
+@keyframes homeIn { from { opacity: .68; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .titles, .composer, .recipes { animation: none; } }

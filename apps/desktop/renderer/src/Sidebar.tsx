@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, EnergyBar, Icon, IconButton, Menu } from "@encelium/ui";
+import type { MenuItem } from "@encelium/ui";
+import { useContextMenu } from "./ContextMenu";
 import type { Strings } from "./i18n";
 import s from "./Sidebar.module.css";
 
@@ -11,6 +13,7 @@ interface SidebarProps {
   currentTaskId: string | null;
   onNewTask: () => void;
   onOpenTask: (id: string) => void;
+  onOpenFolder?: (id: string) => void;
   /** Leave out to hide the delete button (e.g. nothing is saved in the browser demo). */
   onDeleteTask?: (id: string) => void;
   /** Leave out to hide renaming. */
@@ -24,11 +27,18 @@ interface SidebarProps {
   energy?: number | null;
 }
 
-export function Sidebar({ t, tasks, currentTaskId, onNewTask, onOpenTask, onDeleteTask, onRenameTask, onSaveRecipe, onOpenSettings, searchRequest, energy = null }: SidebarProps) {
+export function Sidebar({ t, tasks, currentTaskId, onNewTask, onOpenTask, onOpenFolder, onDeleteTask, onRenameTask, onSaveRecipe, onOpenSettings, searchRequest, energy = null }: SidebarProps) {
   const [query, setQuery] = useState("");
   const [renaming, setRenaming] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const openMenu = useContextMenu();
+  const taskActions = (task: SidebarTask): MenuItem[] => [
+    ...(onOpenFolder ? [{ label: t.openFolder, icon: "folder" as const, onSelect: () => onOpenFolder(task.id) }] : []),
+    ...(onRenameTask ? [{ label: t.renameChat, icon: "pencil" as const, onSelect: () => setRenaming(task.id) }] : []),
+    ...(onSaveRecipe ? [{ label: t.recipes.saveAs, icon: "repeat" as const, onSelect: () => onSaveRecipe(task.id) }] : []),
+    ...(onDeleteTask ? [{ label: t.deleteChat, icon: "trash" as const, danger: true, onSelect: () => onDeleteTask(task.id) }] : []),
+  ];
 
   useEffect(() => { if (searchRequest) searchRef.current?.focus(); }, [searchRequest]);
 
@@ -64,7 +74,11 @@ export function Sidebar({ t, tasks, currentTaskId, onNewTask, onOpenTask, onDele
         ) : (
           <ul className={s.tasks}>
             {shown.map((task) => (
-              <li key={task.id} className={[s.taskRow, task.id === currentTaskId ? s.current : "", menuFor === task.id ? s.menuOpen : ""].filter(Boolean).join(" ")}>
+              <li key={task.id} className={[s.taskRow, task.id === currentTaskId ? s.current : "", menuFor === task.id ? s.menuOpen : ""].filter(Boolean).join(" ")}
+                onContextMenu={(event) => openMenu(event, t.chatOptions, [
+                  { label: t.context.openChat, icon: "arrowRight", onSelect: () => onOpenTask(task.id) },
+                  ...taskActions(task),
+                ])}>
                 {renaming === task.id ? (
                   <RenameField
                     initial={task.title}
@@ -87,16 +101,12 @@ export function Sidebar({ t, tasks, currentTaskId, onNewTask, onOpenTask, onDele
                       <span className={s.taskTitle} dir="auto">{task.title}</span>
                       {task.working && <span className={s.workingDot} title={t.status.working} aria-label={t.status.working} />}
                     </button>
-                    {(onRenameTask || onDeleteTask) && (
+                    {(onOpenFolder || onRenameTask || onSaveRecipe || onDeleteTask) && (
                       <Menu
                         className={s.rowMenu}
                         label={`${t.chatOptions}: ${task.title}`}
                         onOpenChange={(open) => setMenuFor(open ? task.id : null)}
-                        items={[
-                          ...(onRenameTask ? [{ label: t.renameChat, icon: "pencil" as const, onSelect: () => setRenaming(task.id) }] : []),
-                          ...(onSaveRecipe ? [{ label: t.recipes.saveAs, icon: "repeat" as const, onSelect: () => onSaveRecipe(task.id) }] : []),
-                          ...(onDeleteTask ? [{ label: t.deleteChat, icon: "trash" as const, danger: true, onSelect: () => onDeleteTask(task.id) }] : []),
-                        ]}
+                        items={taskActions(task)}
                       />
                     )}
                   </>

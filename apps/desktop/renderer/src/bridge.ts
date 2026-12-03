@@ -15,16 +15,25 @@ export interface Settings {
 export interface ProviderOption { id: string; name: string; needsKey: boolean; keyUrl: string | null; local: boolean }
 export type ModelState = { mode: "encelium" } | { mode: "own"; presetId: string; baseUrl: string | null; model: string; hasKey: boolean };
 export interface ModelInput { presetId: string; baseUrl?: string; apiKey?: string; model?: string }
+export interface ProjectBrief { text: string; enabled: boolean }
+export interface ReviewProposal { id: string; files: { path: string; before: string | null; after: string | null }[] }
+export interface ReviewResult {
+  applied: number; changes: import("./agent/types").FileChange[]; skipped: string[]; remaining: number;
+  checkpoint: { id: string; label: string; at: number } | null;
+}
+type ArchiveResult = { ok: true; path: string; count: number } | { ok: false; reason: "canceled" | "empty" | "too-big" | "too-many" | "missing" | "failed" };
 export type ModelFailure = "no-network" | "bad-key" | "not-found" | "rate-limited" | "server" | "bad-response" | "bad-address" | "no-key" | "no-model" | "no-encryption" | "not-saved" | "model-unavailable" | "no-tools" | "too-long" | "unknown-provider";
 export type TestResult = { ok: true; models: string[] } | { ok: false; reason: ModelFailure };
 
 export interface AgentBridge {
-  start(input: { taskId: string; prompt: string; language: Language; folder?: string; attachments?: Attachment[]; check?: boolean; retry?: boolean; pointed?: { label: string; context: string }; detail?: "full" | "short"; folderName?: string }): Promise<{ runId: string; folder?: string }>;
+  start(input: { taskId: string; prompt: string; language: Language; folder?: string; attachments?: Attachment[]; check?: boolean; retry?: boolean; editLast?: string; review?: boolean; quote?: string; pointed?: { label: string; context: string }; detail?: "full" | "short"; folderName?: string }): Promise<{ runId: string; folder?: string }>;
   respond(input: { runId: string; requestId: string; allowed: boolean; remember?: boolean }): Promise<void>;
   answer(input: { runId: string; requestId: string; text: string }): Promise<void>;
   stop(input: { runId: string }): Promise<void>;
   restore(input: { taskId: string; checkpointId: string; language: Language }): Promise<{ ok: true; checkpoint?: { id: string; label: string; at: number } | null } | { ok: false; message: string }>;
   onEvent(callback: (runId: string, event: import("./agent/types").AgentEvent) => void): () => void;
+  review(input: { taskId: string }): Promise<ReviewProposal | null>;
+  finishReview(input: { taskId: string; id: string; selected: string[]; discard?: boolean; language: Language }): Promise<ReviewResult>;
 }
 
 export interface Attachment { path: string; name: string; size: number; kind: "image" | "file" }
@@ -50,7 +59,7 @@ export interface TaskSummary { id: string; title: string; folder: string; update
 /** What was shown on screen, saved per task: agent events plus a few bookkeeping entries. */
 export type StoredEvent =
   | import("./agent/types").AgentEvent
-  | { type: "user"; text: string; attachments?: string[]; pointed?: string }
+  | { type: "user"; text: string; attachments?: string[]; pointed?: string; quote?: string }
   | { type: "message"; text: string }
   | { type: "permission-answer"; requestId: string; allowed: boolean; remember?: boolean }
   | { type: "restored"; checkpointId: string }
@@ -81,7 +90,10 @@ export interface TasksBridge {
   readFile(input: { taskId: string; path: string }): Promise<FileView>;
   showFile(input: { taskId: string; path: string }): Promise<void>;
   exportFile(input: { taskId: string; path: string }): Promise<"saved" | "failed" | "canceled">;
-  saveZip(input: { taskId: string }): Promise<{ ok: true; path: string; count: number } | { ok: false; reason: "canceled" | "empty" | "too-big" | "too-many" | "missing" | "failed" }>;
+  saveZip(input: { taskId: string }): Promise<ArchiveResult>;
+  saveHandoff(input: { taskId: string; selected: string[]; guide: boolean; notes: string; language: Language }): Promise<ArchiveResult>;
+  getBrief(input: { taskId: string }): Promise<ProjectBrief>;
+  saveBrief(input: { taskId: string } & ProjectBrief): Promise<ProjectBrief>;
   onFilesChanged(callback: (taskId: string) => void): () => void;
 }
 
