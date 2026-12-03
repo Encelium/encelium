@@ -6,7 +6,7 @@ import { Moon } from "./Moon.tsx";
 import { Reveal, useParallax } from "./Reveal.tsx";
 
 // Served from the GitHub release, so the site never ships a 100 MB file itself.
-const INSTALLER = "https://github.com/Encelium/encelium/releases/download/v0.1.0/Encelium-Setup-0.1.0.exe";
+const INSTALLER = "https://github.com/Encelium/encelium/releases/download/v0.1.1/Encelium-Setup-0.1.1.exe";
 
 /* ── Nav ────────────────────────────────────────────────────────── */
 

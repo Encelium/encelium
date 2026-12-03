@@ -168,7 +168,7 @@ export const STRINGS = {
       title: "Get Encelium",
       sub: "Free during beta. No account needed to start — an invite code unlocks the included model.",
       cta: "Download for Windows",
-      version: "v0.1.0 · beta",
+      version: "v0.1.1 · beta",
       note: "Windows 10 & 11 · about 108 MB · while we finish code signing, Windows may ask you to choose “More info → Run anyway”.",
       steps: [
         { t: "Download the installer", d: "One file, about 108 MB. No account, no forms." },
@@ -382,7 +382,7 @@ export const STRINGS = {
       title: "احصل على إنسيليوم",
       sub: "مجاني خلال التجربة. لا تحتاج حسابًا للبدء — رمز الدعوة يفتح النموذج المدمج.",
       cta: "حمّله لويندوز",
-      version: "الإصدار 0.1.0 · تجريبي",
+      version: "الإصدار 0.1.1 · تجريبي",
       note: "ويندوز 10 و11 · نحو 108 ميغابايت · إلى أن نُكمل توقيع البرنامج، قد يطلب ويندوز اختيار «معلومات إضافية → تشغيل على أي حال».",
       steps: [
         { t: "حمّل المثبّت", d: "ملف واحد، نحو 108 ميغابايت. بلا حساب ولا نماذج." },

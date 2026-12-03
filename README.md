@@ -10,12 +10,12 @@ Say what you want in your own words — English or العربية — and Enceli
 work, asks before anything risky, checks its own result, and builds it in front
 of you. Every change can be rewound.
 
-[![Release](https://img.shields.io/badge/release-v0.1.0--beta-0F6E8C)](https://github.com/Encelium/encelium/releases)
+[![Release](https://img.shields.io/badge/release-v0.1.1--beta-0F6E8C)](https://github.com/Encelium/encelium/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0B1620)](https://github.com/Encelium/encelium/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2E8B57)](LICENSE)
 [![Model](https://img.shields.io/badge/model-Encelus-free-DDF0F6?labelColor=0F6E8C)](#)
 
-**⬇ [Download the beta](https://github.com/Encelium/encelium/releases/download/v0.1.0/Encelium-Setup-0.1.0.exe)** · free, no account needed
+**⬇ [Download the beta](https://github.com/Encelium/encelium/releases/download/v0.1.1/Encelium-Setup-0.1.1.exe)** · free, no account needed
 
 </div>
 
@@ -23,7 +23,7 @@ of you. Every change can be rewound.
 
 ## Install on Windows
 
-1. [Download Encelium Setup](https://github.com/Encelium/encelium/releases/download/v0.1.0/Encelium-Setup-0.1.0.exe) on a 64-bit Windows 10 or 11 PC.
+1. [Download Encelium Setup](https://github.com/Encelium/encelium/releases/download/v0.1.1/Encelium-Setup-0.1.1.exe) on a 64-bit Windows 10 or 11 PC.
 2. Run the installer and open **Encelium** from the Start menu.
 
 The installer includes the app and its runtime. You don't need Node.js, npm, Git,
