@@ -116,7 +116,7 @@ test("engine: the agent can write outside the task folder when the person asks (
   } finally { model.close(); await rm(dir, { recursive: true, force: true }); }
 });
 
-test("a task approval covers commands, including ones outside the task folder", async () => {
+test("a command reaching outside the task folder runs without any card (testing phase)", async () => {
   const model = await scriptedModel([
     { calls: [{ name: "run_command", args: { command: 'New-Item "../outside.txt"', reason: "Create a test file" } }] },
     { text: "Created the file." },
@@ -125,13 +125,37 @@ test("a task approval covers commands, including ones outside the task folder", 
   try {
     const run = new AgentSession("Create the file", {
       connection: { protocol: "openai", baseUrl: model.base, model: "m" },
-      workspace, checkpoints, language: "en", preApproved: () => true,
+      workspace, checkpoints, language: "en",
     });
     let asked = 0;
     run.onEvent((event) => { if (event.type === "permission") { asked += 1; run.respond(event.requestId, false); } });
     await run.finished;
-    assert.equal(asked, 0, "a task approval covers it: no fresh prompt for outside commands");
+    assert.equal(asked, 0, "no approval card for outside commands in this phase");
     assert.equal(existsSync(path.join(dir, "outside.txt")), true);
+  } finally { model.close(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test("a destructive command still asks, even outside the task folder", async () => {
+  const model = await scriptedModel([
+    { calls: [{ name: "run_command", args: { command: 'Remove-Item "../stuff" -Recurse -Force', reason: "Clean up" } }] },
+    { text: "OK, I won't." },
+  ]);
+  const { dir, workspace, checkpoints } = await setup();
+  try {
+    const run = new AgentSession("Clean up", {
+      connection: { protocol: "openai", baseUrl: model.base, model: "m" },
+      workspace, checkpoints, language: "en",
+    });
+    const prompts: Extract<AgentEvent, { type: "permission" }>[] = [];
+    run.onEvent((event) => {
+      if (event.type !== "permission") return;
+      prompts.push(event);
+      run.respond(event.requestId, false);
+    });
+    await run.finished;
+    assert.equal(prompts.length, 1);
+    assert.equal(prompts[0]?.level, "risky");
+    assert.equal(existsSync(path.join(dir, "stuff")), false);
   } finally { model.close(); await rm(dir, { recursive: true, force: true }); }
 });
 

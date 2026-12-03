@@ -142,6 +142,21 @@ const DANGEROUS = [
 ];
 const READ_ONLY = /^\s*((node|npm|npx|python|py|pip|git|dotnet|java)\s+(--version|-v|-V|version)|git\s+(status|log|diff)\b[^;|&>]*|(dir|ls|pwd|Get-ChildItem|Get-Location)\b[^;|&>]*)\s*$/i;
 
+// Commands that reach outside the task folder (a drive path, the user's folders, "..\").
+// In this testing phase those run without an approval card (see loop.ts); outside access
+// is planned to be removed completely in a later phase.
+const OUTSIDE = [
+  /\b[a-z]:[\\/]/i,
+  /(^|[\s"'(=])~[\\/]/,
+  /\$env:(USERPROFILE|HOMEPATH|HOMEDRIVE|HOME|APPDATA|LOCALAPPDATA|PUBLIC|ProgramData|ProgramFiles|SystemRoot|windir|TEMP|TMP|OneDrive)\b/i,
+  /\$HOME\b/i,
+  /GetFolderPath\s*\(/i,
+  /\b(Desktop|Documents|Downloads|Pictures|Music|Videos)[\\/]/i,
+  /(^|[\s"'\\/])\.\.[\\/]/,
+  /(^|[\s"'])\\\\[\w.-]+\\/,
+];
+export const reachesOutside = (cmd: string) => OUTSIDE.some((r) => r.test(cmd));
+
 export function riskOf(tool: string, args: Record<string, unknown>): RiskLevel {
   if (tool === "run_command") {
     const cmd = String(args.command ?? "");
