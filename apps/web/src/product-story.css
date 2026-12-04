@@ -2,6 +2,7 @@
   isolation: isolate;
   padding-block: clamp(112px, 11vw, 164px) clamp(58px, 7vw, 110px);
   background: radial-gradient(ellipse at 79% 63%, var(--color-accent-soft), transparent 62%);
+  overflow-x: clip;
 }
 .product-hero-grid {
   --site-max: 1320px;
@@ -37,7 +38,7 @@
 }
 .product-hero-shot img { box-shadow: 0 28px 80px -33px color-mix(in srgb, var(--color-primary) 58%, transparent); }
 .product-shot figcaption { margin-block-start: 12px; text-align: end; }
-.product-moon { position: absolute; z-index: -1; inset-block-start: -95px; inset-inline-end: -38px; opacity: .52; pointer-events: none; }
+.product-moon { position: absolute; z-index: -1; inset-block-start: -70px; inset-inline-end: -120px; opacity: .58; pointer-events: none; }
 .receipt-section { --site-max: 1250px; padding-block: clamp(52px, 6vw, 92px); scroll-margin-top: 76px; }
 .receipt-heading .h2 { max-width: 24ch; margin-block: 12px; text-wrap: balance; }
 .receipt-card {
@@ -76,7 +77,7 @@
   .product-hero-grid, .receipt-content { grid-template-columns: minmax(0, 1fr); }
   .product-hero-grid { gap: 38px; }
   .product-hero h1 { max-width: 16ch; }
-  .product-moon { inset-inline-end: -12px; }
+  .product-moon { inset-inline-end: -56px; }
 }
 @media (max-width: 480px) {
   .product-hero h1 { font-size: clamp(36px, 10vw, 52px); }
