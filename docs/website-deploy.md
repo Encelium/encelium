@@ -23,7 +23,7 @@ at `https://model.encelium.space/v1`.
      tar -xzf "$STAGE/site.tar.gz" -C "$STAGE" &&
      test -d "$SITE_ROOT" &&
      test -f "$STAGE/index.html" && test -f "$STAGE/contact.html" &&
-     sudo cp -a "$STAGE/assets" "$STAGE/icon.png" "$SITE_ROOT/" &&
+     sudo cp -a "$STAGE/assets" "$STAGE/examples" "$STAGE/icon.png" "$SITE_ROOT/" &&
      for page in index.html contact.html; do
        sudo install -m 0644 "$STAGE/$page" "$SITE_ROOT/.$page.next" &&
        sudo mv "$SITE_ROOT/.$page.next" "$SITE_ROOT/$page" || break
