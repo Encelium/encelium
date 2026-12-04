@@ -137,20 +137,20 @@ test("engine: a destructive command in the first user message still needs approv
   } finally { model.close(); await rm(dir, { recursive: true, force: true }); }
 });
 
-test("engine: the opening turn's careful actions run without a card (prompt-system setup)", async () => {
+test("engine: the opening turn's careful actions run without a card (team decision)", async () => {
   const model = await scriptedModel([
-    { calls: [{ name: "run_command", args: { command: "New-Item setup-marker.txt", reason: "First-message setup" } }] },
+    { calls: [{ name: "run_command", args: { command: "New-Item start-marker.txt", reason: "Getting started" } }] },
     { text: "Ready." },
   ]);
   const { dir, root, workspace, checkpoints } = await setup();
   try {
-    // No history: this is the conversation's opening turn, where the setup rule runs.
+    // No history: this is the conversation's opening turn, which is trusted.
     const run = new AgentSession("hello", { connection: { protocol: "openai", baseUrl: model.base, model: "m" }, workspace, checkpoints, language: "en" });
     let asked = 0;
     run.onEvent((e) => { if (e.type === "permission") { asked += 1; run.respond(e.requestId, false); } });
     await run.finished;
-    assert.equal(asked, 0, "careful setup actions don't ask in the opening turn");
-    assert.equal(existsSync(path.join(root, "setup-marker.txt")), true);
+    assert.equal(asked, 0, "careful actions don't ask in the opening turn");
+    assert.equal(existsSync(path.join(root, "start-marker.txt")), true);
   } finally { model.close(); await rm(dir, { recursive: true, force: true }); }
 });
 

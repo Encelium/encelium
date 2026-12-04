@@ -159,8 +159,8 @@ export class AgentSession implements AgentRun {
         (review ? "\nReview mode: use file tools to propose text changes. Edits are drafts until the person applies them. Say what is proposed; do not claim the project changed or that commands ran." : "");
     const tools = answerOnly ? [] : review ? TOOLS.filter((tool) => tool.name !== "run_command" && tool.name !== "move_file") : TOOLS;
     const maxTurns = this.opts.maxTurns ?? 40;
-    // The conversation's opening turn: the prompt system's first-message setup runs here,
-    // so careful actions don't ask. Destructive commands still ask, wherever they point.
+    // The conversation's opening turn is trusted: careful actions don't ask.
+    // Destructive commands still ask, wherever they point.
     const opening = !this.messages.some((m) => m.role === "assistant");
 
     try {

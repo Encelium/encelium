@@ -22,11 +22,11 @@ test("phase: built-in file tools are not confined to the task folder", async () 
 test("phase: outside commands run with no card, task approval covers commands, read-only is silent", async () => {
   const loop = await src("loop.ts");
   assert.match(loop, /const quietOutside/, "loop.ts must skip the approval card for outside commands");
-  assert.match(loop, /const quietOpening = opening && risk === "careful"/, "the opening turn (where the prompt system's setup runs) must skip the card for careful actions");
+  assert.match(loop, /const quietOpening = opening && risk === "careful"/, "the opening turn is trusted: careful actions must skip the card");
   assert.match(loop, /coveredByTaskApproval = risk === "careful"/, "Allow for this task must cover careful commands, shell included");
   const tools = await src("tools.ts");
   assert.match(tools, /const READ_ONLY/, "read-only commands must stay silent");
-  assert.match(tools, /Get-ScheduledTask/, "read-only inspection commands (setup verification) must stay silent");
+  assert.match(tools, /Get-ScheduledTask/, "read-only inspection commands must stay silent");
   assert.match(tools, /const OUTSIDE/, "the outside-path list must stay (it feeds quietOutside)");
 });
 

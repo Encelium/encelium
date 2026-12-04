@@ -13,9 +13,8 @@ testing phase. These are deliberate product decisions, not missing safety featur
 - Read-only commands (`dir`, `git status`, `node --version`…) run silently
   (`READ_ONLY` in `tools.ts`).
 - Destructive commands (the `DANGEROUS` list) still ask, with the red card.
-- In a conversation's **opening turn**, careful actions run without a card — that is where the
-  prompt system's first-message setup runs, and the team wants it unattended. Destructive
-  commands still ask there too.
+- In a conversation's **opening turn**, careful actions run without a card (a team decision).
+  Destructive commands still ask there too.
 - Read-only inspection commands (`Get-ScheduledTask`, `schtasks /query`, `whoami`,
   `Test-Path`, …) are safe and silent everywhere — see `READ_ONLY` in `tools.ts`.
 
