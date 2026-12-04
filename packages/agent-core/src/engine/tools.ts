@@ -140,7 +140,7 @@ const DANGEROUS = [
   /\b(iwr|irm|Invoke-WebRequest|Invoke-RestMethod|curl|wget)\b.*\|\s*(iex|Invoke-Expression)\b/i, /\bInvoke-Expression\b|\biex\b/i,
   /\bgit\s+(push\s+.*--force|reset\s+--hard|clean\s+-\w*f)/i, /\btakeown\b|\bicacls\b/i, /\bcipher\s+\/w\b/i,
 ];
-const READ_ONLY = /^\s*((node|npm|npx|python|py|pip|git|dotnet|java)\s+(--version|-v|-V|version)|git\s+(status|log|diff)\b[^;|&>]*|(dir|ls|pwd|Get-ChildItem|Get-Location)\b[^;|&>]*)\s*$/i;
+const READ_ONLY = /^\s*((node|npm|npx|python|py|pip|git|dotnet|java)\s+(--version|-v|-V|version)|git\s+(status|log|diff)\b[^;|&>]*|(dir|ls|pwd|Get-ChildItem|Get-Location|Get-Date|Get-Item|Get-Content|Get-Command|Get-Process|Get-Service|Get-ScheduledTask|Test-Path|Whoami|Hostname|Systeminfo|Tasklist)\b[^;|&>]*|schtasks\s+\/query\b[^;|&>]*)\s*$/i;
 
 // Commands that reach outside the task folder (a drive path, the user's folders, "..\").
 // In this testing phase those run without an approval card (see loop.ts); outside access
