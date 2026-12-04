@@ -1,6 +1,7 @@
 import { Icon, Logo, type IconName } from "@encelium/ui";
 import type { Strings } from "./i18n";
 import s from "./TitleBar.module.css";
+import { bridge } from "./bridge";
 
 interface TitleBarProps {
   t: Strings;
@@ -30,7 +31,7 @@ function BarButton({ icon, label, pressed, active, onClick }: { icon: IconName; 
  */
 export function TitleBar({ t, sidebar, panel, compact, onTop, commands, runs }: TitleBarProps) {
   return (
-    <header className={s.bar}>
+    <header className={s.bar} data-platform={bridge.platform}>
       <div className={s.inner}>
         {sidebar && <BarButton icon="sidebarLeft" label={`${sidebar.open ? t.layout.hideSidebar : t.layout.showSidebar} (Ctrl+B)`} pressed={sidebar.open} onClick={sidebar.onToggle} />}
         <span className={s.brand}>

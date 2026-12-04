@@ -21,6 +21,8 @@ export interface SessionOptions {
   connection: ModelConnection;
   workspace: Workspace;
   review?: FileReview;
+  /** Terminal reviews have no embedded browser or desktop preview. */
+  terminalReview?: boolean;
   checkpoints: Checkpoints;
   language: Language;
   /** Earlier messages in this task (follow-ups continue the conversation). */
@@ -70,7 +72,7 @@ const DENIED = "The person said no to this. Don't try it again; continue without
 
 function systemPrompt(lang: Language, root: string, check: boolean, detail: "full" | "short") {
   return [
-    "You are Encelium, a friendly agent that does real work on the person's Windows computer. Your working folder for this task (used for previews and Rewind) is:",
+    `You are Encelium, a friendly agent that does real work on the person's ${process.platform === "darwin" ? "Mac" : "Windows computer"}. Your working folder for this task (used for previews and Rewind) is:`,
     root,
     "",
     "The person is usually not a programmer. Rules:",
@@ -78,8 +80,10 @@ function systemPrompt(lang: Language, root: string, check: boolean, detail: "ful
     "- If the request is vague or a key detail is missing (what it's for, who it's for, the style, the content), first ask one short question with ask_user, giving 2 to 4 clickable answers with your recommendation first. Ask at most 2 questions per request, one at a time. If the request is already clear, don't ask: just start.",
     "- For anything with more than one step, first call update_plan with a short checklist in plain words. Keep it updated as you go: mark a step done as soon as it's finished and the next one active, in the same reply as your next action. Don't save all the ticks for the end.",
     "- While working, say little: at most one short sentence before a group of actions, or nothing. Save explanations for the final summary, and don't repeat there what you already said.",
-    "- You can read and write files anywhere on the person's computer when they ask for it (their Desktop, Documents, any folder they name). Prefer the working folder for files that belong to the task; only go elsewhere when the person asks. Relative paths are relative to the working folder.",
-    "- To move or rename files, use move_file (the person can undo it). Don't use commands for moving, renaming or deleting files.",
+    process.platform === "darwin"
+      ? "- Work with project-relative paths. Proposed text edits appear for review before they change files."
+      : "- You can read and write files anywhere on the person's computer when they ask for it (their Desktop, Documents, any folder they name). Prefer the working folder for files that belong to the task; only go elsewhere when the person asks. Relative paths are relative to the working folder.",
+    process.platform === "darwin" ? "- Shell commands and file moves are unavailable in this preview." : "- To move or rename files, use move_file (the person can undo it). Don't use commands for moving, renaming or deleting files.",
     check
       ? "- Check your own work before saying it's done: read files back, run the program or its tests when you can, and fix problems you find."
       : "- The person asked you to be quick: don't spend extra steps re-reading or testing your work. Only check something if it looks wrong. Say in your summary that you didn't test it.",
@@ -95,7 +99,7 @@ function systemPrompt(lang: Language, root: string, check: boolean, detail: "ful
     "- When you're finished, write a short summary: what you made or changed, and where it is. Formatting: short paragraphs, simple lists, **bold** for key words. No headings, no tables.",
     `- End your final summary with one last line: "NEXT: " followed by 3 short follow-up requests the person might want, separated by " | ", in ${lang === "ar" ? "Arabic" : "English"}, at most 7 words each, written as the person would type them. The app turns this line into buttons and hides it.`,
     "",
-    `Today is ${new Date().toDateString()}. Commands run in Windows PowerShell.`,
+    `Today is ${new Date().toDateString()}. ${process.platform === "win32" ? "Commands run in Windows PowerShell." : "Use only the supplied project tools."}`,
   ].join("\n");
 }
 
@@ -156,7 +160,8 @@ export class AgentSession implements AgentRun {
     const system = answerOnly
       ? `You are Encelium. Answer in ${language === "ar" ? "Arabic" : "English"}. Use the conversation only. You do not have tools in this mode. Do not claim to have inspected or changed files, or run a command.`
       : systemPrompt(language, workspace.root, !review && this.opts.check !== false, this.opts.detail === "short" ? "short" : "full") +
-        (review ? "\nReview mode: use file tools to propose text changes. Edits are drafts until the person applies them. Say what is proposed; do not claim the project changed or that commands ran." : "");
+        (review ? "\nReview mode: use file tools to propose text changes. Edits are drafts until the person applies them. Say what is proposed; do not claim the project changed or that commands ran." : "") +
+        (review && this.opts.terminalReview ? "\nThe person is using the CLI. It offers a text review of the proposed files and no live browser preview. Refer to files by their project-relative paths and avoid platform-specific commands." : "");
     const tools = answerOnly ? [] : review ? TOOLS.filter((tool) => tool.name !== "run_command" && tool.name !== "move_file") : TOOLS;
     const maxTurns = this.opts.maxTurns ?? 40;
     // The conversation's opening turn is trusted: careful actions don't ask.

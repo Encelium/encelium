@@ -43,6 +43,14 @@ function newFolder(prompt, suggested) {
 
 /** Folders that are far too broad (or too important) to hand to an agent. */
 function tooBroad(p) {
+  if (process.platform === "darwin") {
+    const full = path.resolve(p).normalize("NFC").toLowerCase();
+    const protectedDirs = ["/System", "/Library", "/Applications", "/private", "/usr", "/bin", "/sbin", "/etc", "/var",
+      path.join(app.getPath("home"), "Library")];
+    const exact = ["/", "/Users", "/Volumes", ...["home", "documents", "desktop", "downloads"].map(name => app.getPath(name))];
+    return exact.some(dir => full === dir.normalize("NFC").toLowerCase()) ||
+      protectedDirs.some(dir => full === dir.toLowerCase() || full.startsWith(dir.toLowerCase() + "/"));
+  }
   const norm = (x) => path.resolve(x).toLowerCase().replace(/\\+$/, "");
   const full = norm(p);
   if (/^[a-z]:$/.test(full)) return true; // a whole drive

@@ -29,6 +29,7 @@
 }
 
 .inner { gap: var(--space-1); padding-inline: var(--space-2) var(--space-3); }
+.bar[data-platform="darwin"] .inner { left: 80px; width: calc(100% - 80px); }
 .brand { padding-inline: var(--space-2); }
 .dev {
   padding: 1px var(--space-2);

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, EnergyBar, Icon, IconButton, Menu } from "@encelium/ui";
 import type { MenuItem } from "@encelium/ui";
-import { useContextMenu } from "./ContextMenu";
 import type { Strings } from "./i18n";
 import s from "./Sidebar.module.css";
 
@@ -32,8 +31,9 @@ export function Sidebar({ t, tasks, currentTaskId, onNewTask, onOpenTask, onOpen
   const [renaming, setRenaming] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const openMenu = useContextMenu();
+  const menus = useRef(new Map<string, { openAt: (x: number, y: number) => void }>());
   const taskActions = (task: SidebarTask): MenuItem[] => [
+    { label: t.context.openChat, icon: "arrowRight", onSelect: () => onOpenTask(task.id) },
     ...(onOpenFolder ? [{ label: t.openFolder, icon: "folder" as const, onSelect: () => onOpenFolder(task.id) }] : []),
     ...(onRenameTask ? [{ label: t.renameChat, icon: "pencil" as const, onSelect: () => setRenaming(task.id) }] : []),
     ...(onSaveRecipe ? [{ label: t.recipes.saveAs, icon: "repeat" as const, onSelect: () => onSaveRecipe(task.id) }] : []),
@@ -75,10 +75,13 @@ export function Sidebar({ t, tasks, currentTaskId, onNewTask, onOpenTask, onOpen
           <ul className={s.tasks}>
             {shown.map((task) => (
               <li key={task.id} className={[s.taskRow, task.id === currentTaskId ? s.current : "", menuFor === task.id ? s.menuOpen : ""].filter(Boolean).join(" ")}
-                onContextMenu={(event) => openMenu(event, t.chatOptions, [
-                  { label: t.context.openChat, icon: "arrowRight", onSelect: () => onOpenTask(task.id) },
-                  ...taskActions(task),
-                ])}>
+                onContextMenu={(event) => {
+                  const menu = menus.current.get(task.id);
+                  if (!menu) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  menu.openAt(event.clientX, event.clientY);
+                }}>
                 {renaming === task.id ? (
                   <RenameField
                     initial={task.title}
@@ -101,14 +104,16 @@ export function Sidebar({ t, tasks, currentTaskId, onNewTask, onOpenTask, onOpen
                       <span className={s.taskTitle} dir="auto">{task.title}</span>
                       {task.working && <span className={s.workingDot} title={t.status.working} aria-label={t.status.working} />}
                     </button>
-                    {(onOpenFolder || onRenameTask || onSaveRecipe || onDeleteTask) && (
-                      <Menu
+                    <Menu
+                        ref={(menu) => {
+                          if (menu) menus.current.set(task.id, menu);
+                          else menus.current.delete(task.id);
+                        }}
                         className={s.rowMenu}
                         label={`${t.chatOptions}: ${task.title}`}
-                        onOpenChange={(open) => setMenuFor(open ? task.id : null)}
+                        onOpenChange={(open) => setMenuFor((current) => open ? task.id : current === task.id ? null : current)}
                         items={taskActions(task)}
-                      />
-                    )}
+                    />
                   </>
                 )}
               </li>
@@ -118,14 +123,8 @@ export function Sidebar({ t, tasks, currentTaskId, onNewTask, onOpenTask, onOpen
       </nav>
 
       <div className={s.footer}>
-        {energy !== null && <EnergyBar value={energy} label={t.energy} caption={t.energyCaption} />}
-        <div className={s.links}>
-          <button type="button" className={s.link}>
-            <Icon name="plug" size={16} />
-            {t.connections}
-          </button>
-          <IconButton icon="settings" label={`${t.settings} (Ctrl+,)`} onClick={onOpenSettings} />
-        </div>
+        {energy !== null && <div className={s.energy}><EnergyBar value={energy} label={t.energy} caption={t.energyCaption} /></div>}
+        <Button variant="ghost" icon="settings" className={s.settings} title={`${t.settings} (Ctrl+,)`} onClick={onOpenSettings}>{t.settings}</Button>
       </div>
     </aside>
   );
@@ -158,7 +157,7 @@ function RenameField({ initial, label, onDone }: { initial: string; label: strin
 
 /**
  * The sidebar folded away: a slim bar that keeps the essentials in reach
- * (new task, search, connections, settings).
+ * (new task, search, settings).
  */
 export function SidebarRail({ t, onNewTask, onSearch, onOpenSettings }: { t: Strings; onNewTask: () => void; onSearch: () => void; onOpenSettings: () => void }) {
   return (
@@ -166,7 +165,6 @@ export function SidebarRail({ t, onNewTask, onSearch, onOpenSettings }: { t: Str
       <IconButton icon="plus" label={`${t.newTask} (Ctrl+N)`} className={s.railNew} onClick={onNewTask} />
       <IconButton icon="search" label={`${t.searchChats} (Ctrl+K)`} onClick={onSearch} />
       <span className={s.railSpacer} />
-      <IconButton icon="plug" label={t.connections} />
       <IconButton icon="settings" label={`${t.settings} (Ctrl+,)`} onClick={onOpenSettings} />
     </nav>
   );

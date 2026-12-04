@@ -34,6 +34,14 @@ win:
   icon: build/icon.ico
   executableName: Encelium
 
+mac:
+  target: dmg
+  icon: build/icon.png
+  category: public.app-category.productivity
+  artifactName: Encelium-${version}-macOS-${arch}.dmg
+  sign: scripts/sign-mac-preview.cjs
+  notarize: false
+
 nsis:
   # One click. Asks Windows for permission and installs for everyone (Program Files);
   # if that's refused, installs just for this user instead. See build/installer.nsh.

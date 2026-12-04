@@ -110,8 +110,9 @@ export function initAgent() {
     const answerOnly = (editing || retry ? (lastEdit?.scope ?? lastUser?.scope ?? "work") : scope) === "ask";
     if (answerOnly && (attachments?.length || pointed)) throw new Error("Question mode does not use files or preview selections.");
     const brief = answerOnly ? null : await readBrief(task);
-    const inReview = !answerOnly && (review === true || ((editing || retry) && (lastEdit?.review ?? lastUser?.review) === true));
-    if (inReview && attachments?.length) throw new Error("Send attachments separately from Review changes.");
+    const macPreview = process.platform === "darwin";
+    const inReview = !answerOnly && (macPreview || review === true || ((editing || retry) && (lastEdit?.review ?? lastUser?.review) === true));
+    if (inReview && !macPreview && attachments?.length) throw new Error("Send attachments separately from Review changes.");
     const fileReview = inReview ? new FileReview(await realpath(task.meta.folder)) : null;
     latestRun.set(task, runId);
     const record = recorder(task);

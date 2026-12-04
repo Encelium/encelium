@@ -11,6 +11,10 @@ Design the three experiences together around two actions. **Ask a question** giv
 
 ## macOS
 
+The Apple silicon desktop preview builds on an Apple silicon Mac with Node 24. From the repository root, run `npm ci` and then `npm run dist:mac -w @encelium/desktop`. The native packaging step produces `apps/desktop/release/Encelium-<version>-macOS-arm64.dmg` with an Applications shortcut. The preview uses an ad-hoc signature for team testing. Public distribution still requires Developer ID signing and notarization.
+
+The Mac preview stages project edits for review and supports chat, attachments and file previews. Windows PowerShell execution is unavailable. The macOS preview workflow mounts the finished disk image, verifies its signature and architecture, and launches the packaged window with a temporary profile.
+
 - Start with an Apple silicon preview. Put the native traffic lights at top left, integrate the system menu, and use Command shortcuts such as ⌘N for a new chat and ⌘, for Settings. Keep the project sidebar and use Finder for opening folders and results.
 - Prototype an app in a DMG and test a first launch and an upgrade from a signed build. Use Keychain-backed credential storage, Developer ID signing, and notarization for external distribution. [Apple notarization guide](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution) · [Electron credential storage](https://www.electronjs.org/docs/latest/api/safe-storage)
 

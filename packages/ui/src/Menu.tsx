@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { Icon, type IconName } from "./icons";
 import s from "./Menu.module.css";
@@ -18,6 +18,7 @@ export interface MenuProps {
   className?: string;
   /** Called when the menu opens or closes (e.g. to keep the row highlighted). */
   onOpenChange?: (open: boolean) => void;
+  ref?: Ref<{ openAt: (x: number, y: number) => void }>;
 }
 
 export interface MenuAnchor {
@@ -157,21 +158,22 @@ export function MenuPopup({ anchor, items, label, id, trigger, triggerToggles, o
 }
 
 /** A "⋯" button that opens a short list of actions. Arrow keys move, Escape closes. */
-export function Menu({ label, items, className, onOpenChange }: MenuProps) {
+export function Menu({ label, items, className, onOpenChange, ref }: MenuProps) {
   const [anchor, setAnchor] = useState<MenuAnchor | null>(null);
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const id = useId();
   const close = () => { setOpen(false); onOpenChange?.(false); };
-  const toggle = () => {
-    if (open) { close(); return; }
+  const openMenu = (point?: { x: number; y: number }) => {
     const trigger = triggerRef.current!;
     const bounds = trigger.getBoundingClientRect();
     const rtl = getComputedStyle(trigger).direction === "rtl";
-    setAnchor({ x: rtl ? bounds.left : bounds.right, y: bounds.bottom + 4, above: bounds.top - 4, alignRight: !rtl });
+    setAnchor(point && (point.x || point.y) ? { ...point, above: point.y }
+      : { x: rtl ? bounds.left : bounds.right, y: bounds.bottom + 4, above: bounds.top - 4, alignRight: !rtl });
     setOpen(true);
     onOpenChange?.(true);
   };
+  useImperativeHandle(ref, () => ({ openAt: (x, y) => openMenu({ x, y }) }));
 
   return (
     <div className={[s.root, open ? s.open : "", className].filter(Boolean).join(" ")}>
@@ -184,7 +186,7 @@ export function Menu({ label, items, className, onOpenChange }: MenuProps) {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        onClick={toggle}
+        onClick={() => open ? close() : openMenu()}
       >
         <Icon name="more" size={16} />
       </button>

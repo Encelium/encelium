@@ -12,7 +12,8 @@
     "start": "electron .",
     "typecheck": "tsc --noEmit -p .",
     "bundle": "node scripts/bundle-main.mjs",
-    "dist": "vite build && node scripts/bundle-main.mjs && electron-builder --win --x64"
+    "dist": "vite build && node scripts/bundle-main.mjs && electron-builder --win --x64",
+    "dist:mac": "vite build && node scripts/bundle-main.mjs && electron-builder --mac dmg --publish never"
   },
   "devDependencies": {
     "@encelium/agent-core": "0.1.0",

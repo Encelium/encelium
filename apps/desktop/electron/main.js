@@ -43,7 +43,7 @@ const defaults = () => ({
   welcomed: false, // the first-run welcome has been seen
   detail: "full", // how the agent explains: "full" (beginners) or "short"
 });
-let settings = defaults();
+let settings;
 
 async function loadSettings() {
   try {
@@ -99,10 +99,11 @@ function createWindow() {
     minHeight: NORMAL_MIN.height,
     show: false,
     title: "Encelium",
-    icon: ICON,
+    ...(process.platform === "win32" ? { icon: ICON } : {}),
     backgroundColor: c.bg,
     titleBarStyle: "hidden",
-    titleBarOverlay: { color: c.bar, symbolColor: c.symbol, height: TITLE_BAR_HEIGHT },
+    ...(process.platform === "darwin" ? { trafficLightPosition: { x: 12, y: 13 } }
+      : { titleBarOverlay: { color: c.bar, symbolColor: c.symbol, height: TITLE_BAR_HEIGHT } }),
     webPreferences: {
       preload: path.join(here, "preload.cjs"),
       contextIsolation: true,
@@ -202,7 +203,7 @@ if (!app.requestSingleInstanceLock()) {
     win.focus();
   });
 
-  app.setAppUserModelId(APP_ID); // taskbar grouping and icon, and notifications
+  if (process.platform === "win32") app.setAppUserModelId(APP_ID);
   app.whenReady().then(async () => {
     await loadSettings();
     await initModels();

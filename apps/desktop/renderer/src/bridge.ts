@@ -102,6 +102,7 @@ export type SigninInput = { method: "google" } | { method: "email-start"; email:
 export type SigninResult = { ok: true; devCode?: string } | { ok: false; reason: string; detail?: string };
 
 export interface Bridge {
+  platform?: string;
   /** Only inside the desktop app; in a plain browser the demo agent is used instead. */
   agent?: AgentBridge;
   tasks?: TasksBridge;

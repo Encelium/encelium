@@ -96,28 +96,13 @@
 .taskTitle { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .footer { display: flex; flex-direction: column; gap: var(--space-3); }
-.footer > :first-child {
+.energy {
   padding: var(--space-3);
   border-radius: var(--radius-lg);
   background: var(--color-bg);
   border: 1px solid var(--color-border);
 }
-.links { display: flex; align-items: center; gap: var(--space-1); }
-.link {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  height: var(--control-md);
-  padding-inline: var(--space-3);
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-text-muted);
-  font-size: var(--text-md);
-  cursor: pointer;
-}
-.link:hover { background: var(--color-surface-muted); color: var(--color-text); }
+.settings { justify-content: flex-start; }
 
 /* A chat whose task is still working (even when it's not on screen). */
 .task { display: flex; align-items: center; gap: var(--space-2); }
