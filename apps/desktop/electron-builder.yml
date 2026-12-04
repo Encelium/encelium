@@ -24,8 +24,6 @@ extraResources:
   - from: build/icon.ico
     to: icon.ico
 npmRebuild: false
-# Reuse the Electron already in node_modules instead of downloading it again.
-electronDist: ../../node_modules/electron/dist
 
 win:
   target:
