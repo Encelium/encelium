@@ -14,6 +14,8 @@ export interface SessionOptions {
   preApproved?: (tool: string) => boolean;
   /** "Check the result" (default true). */
   check?: boolean;
+  /** Answer from the conversation, without offering or dispatching any tools. */
+  answerOnly?: boolean;
   /** How much to explain (default "full"). */
   detail?: "full" | "short";
   connection: ModelConnection;
@@ -150,9 +152,12 @@ export class AgentSession implements AgentRun {
     const s = S[language];
     const signal = this.controller.signal;
     const review = this.opts.review;
-    const system = systemPrompt(language, workspace.root, !review && this.opts.check !== false, this.opts.detail === "short" ? "short" : "full") +
-      (review ? "\nReview mode: use file tools to propose text changes. Edits are drafts until the person applies them. Say what is proposed; do not claim the project changed or that commands ran." : "");
-    const tools = review ? TOOLS.filter((tool) => tool.name !== "run_command" && tool.name !== "move_file") : TOOLS;
+    const answerOnly = this.opts.answerOnly === true;
+    const system = answerOnly
+      ? `You are Encelium. Answer in ${language === "ar" ? "Arabic" : "English"}. Use the conversation only. You do not have tools in this mode. Do not claim to have inspected or changed files, or run a command.`
+      : systemPrompt(language, workspace.root, !review && this.opts.check !== false, this.opts.detail === "short" ? "short" : "full") +
+        (review ? "\nReview mode: use file tools to propose text changes. Edits are drafts until the person applies them. Say what is proposed; do not claim the project changed or that commands ran." : "");
+    const tools = answerOnly ? [] : review ? TOOLS.filter((tool) => tool.name !== "run_command" && tool.name !== "move_file") : TOOLS;
     const maxTurns = this.opts.maxTurns ?? 40;
 
     try {
@@ -169,12 +174,21 @@ export class AgentSession implements AgentRun {
         let usage: { inputTokens?: number; outputTokens?: number } | undefined;
         const started = Date.now();
         const calls: ToolCall[] = [];
-        for await (const ev of streamChat(connection, { system, messages: this.messages, tools, maxTokens: 8192 }, signal)) {
+        const modelHistory = answerOnly ? this.messages.flatMap((message): ChatMessage[] => {
+          if (message.role === "tool") return [];
+          if (message.role === "assistant") return message.content ? [{ role: "assistant", content: message.content }] : [];
+          if (typeof message.content !== "string") {
+            const text = message.content.flatMap((part) => part.type === "text" ? [part.text] : []).join("\n");
+            return text ? [{ role: "user", content: text }] : [];
+          }
+          return [message];
+        }) : this.messages;
+        for await (const ev of streamChat(connection, { system, messages: modelHistory, tools, maxTokens: 8192 }, signal)) {
           if (ev.type === "text") { text += ev.text; this.emit({ type: "message-delta", id, text: ev.text }); }
           else if (ev.type === "reasoning") { thought += ev.text.length; this.emit({ type: "thinking-delta", text: ev.text }); }
           else if (ev.type === "done") usage = ev.usage;
-          else if (ev.type === "tool-call") calls.push(ev.call);
-          else if (ev.type === "tool-progress" && ev.name !== "update_plan") {
+          else if (ev.type === "tool-call" && !answerOnly) calls.push(ev.call);
+          else if (ev.type === "tool-progress" && !answerOnly && ev.name !== "update_plan") {
             // Long file writes stream for a while: say what's happening instead of "Thinking".
             const path = ev.partial.match(/"path"\s*:\s*"((?:[^"\\]|\\.)*)"/)?.[1];
             const working = workingText(language, ev.name, path ? { path: path.replace(/\\\\/g, "\\") } : {});
@@ -184,9 +198,13 @@ export class AgentSession implements AgentRun {
         if (text) this.emit({ type: "message-done", id });
         // About 4 characters per token when the server doesn't report usage.
         const estimated = !usage?.inputTokens;
-        const inputTokens = usage?.inputTokens ?? Math.round((system.length + JSON.stringify(this.messages).length) / 4);
+        const inputTokens = usage?.inputTokens ?? Math.round((system.length + JSON.stringify(modelHistory).length) / 4);
         const outputTokens = usage?.outputTokens ?? Math.round((text.length + thought + calls.reduce((n, c) => n + c.arguments.length, 0)) / 4);
         this.emit({ type: "usage", inputTokens, outputTokens, estimated, ms: Date.now() - started });
+        if (answerOnly && !text.trim()) {
+          this.emit({ type: "error", message: language === "ar" ? "لم يرسل النموذج إجابة نصية." : "The model couldn’t answer with text." });
+          return;
+        }
         this.messages.push({ role: "assistant", content: text, ...(calls.length ? { toolCalls: calls } : {}) });
 
         if (!calls.length) {

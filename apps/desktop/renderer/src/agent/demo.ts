@@ -103,6 +103,14 @@ export const demoEngine: AgentEngine = {
 
     // Opening: thinking, plan, intro message.
     at(0, () => emit({ type: "status", phase: "thinking", text: tr(text.thinking) }));
+    if (options.scope === "ask") {
+      const reply = lang === "ar" ? "هذه معاينة للتطبيق. افتح تطبيق إنسيليوم للإجابة عن سؤالك."
+        : "This is a preview of the interface. Open the Encelium app to get an answer to your question.";
+      stream(400, `m${runId}-1`, reply, () => {
+        emit({ type: "done", summary: reply });
+        finish();
+      });
+    } else {
     at(1200, () => emit(plan(0, 0)));
     const introEnd = stream(1800, `m${runId}-1`, tr(text.intro), () => {
       // After the intro: save a point, make the files.
@@ -156,6 +164,8 @@ export const demoEngine: AgentEngine = {
         });
       });
     };
+
+    }
 
     return {
       onEvent(listener) {

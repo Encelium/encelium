@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Composer, Icon } from "@encelium/ui";
+import { Composer, Dialog, Icon } from "@encelium/ui";
 import type { Strings } from "./i18n";
 import { bridge, type Attachment } from "./bridge";
 import { useAttachments } from "./useAttachments";
@@ -11,6 +11,9 @@ import { Today } from "./Today";
 import { FirstProject, ResultsGallery, variantRequest } from "./ResultStudio";
 import { RecipeCard, RecipesDialog, type RecipeStart } from "./Recipes";
 import { RECIPES, type Recipe } from "./recipeList";
+import { ContinueTask, RequestMode, taskContextText } from "./TaskContext";
+import type { RequestScope } from "./agent/types";
+import type { RunSnapshot } from "./agent/electron";
 import type { Language } from "./bridge";
 import s from "./Home.module.css";
 
@@ -22,7 +25,7 @@ function greeting(t: Strings) {
 interface HomeProps {
   t: Strings;
   /** `folder` is set when the person chose one; otherwise a new folder is made. */
-  onSubmit: (text: string, folder?: string, attachments?: Attachment[], meta?: RecipeStart) => void;
+  onSubmit: (text: string, folder?: string, attachments?: Attachment[], meta?: RecipeStart, scope?: RequestScope) => void;
   onNotice: (message: string) => void;
   theme: "light" | "dark";
   language: Language;
@@ -30,10 +33,14 @@ interface HomeProps {
   compact?: boolean;
   modelLabel?: string;
   onOpenModel?: () => void;
+  recent?: { id: string; title: string; folder?: string; snapshot?: RunSnapshot };
 }
 
-export function Home({ t, onSubmit, onNotice, theme, language, onOpenTask, compact, modelLabel, onOpenModel }: HomeProps) {
+export function Home({ t, onSubmit, onNotice, theme, language, onOpenTask, compact, modelLabel, onOpenModel, recent }: HomeProps) {
   const openMenu = useContextMenu();
+  const tc = taskContextText(language);
+  const [scope, setScope] = useState<RequestScope>("work");
+  const [help, setHelp] = useState(false);
   const [recipesOpen, setRecipesOpen] = useState(false);
   const [check, setCheck] = useCheckResult();
   const [review, setReview] = useReviewMode();
@@ -57,6 +64,7 @@ export function Home({ t, onSubmit, onNotice, theme, language, onOpenTask, compa
     if (result.ok) setFolder({ path: result.path, name: result.name });
     else if (result.reason === "too-broad") onNotice(t.folderTooBroad);
   };
+  const practice = (request: string) => { setScope("work"); setDraft(request); setFocusRequest((n) => n + 1); };
 
   return (
     <main className={s.main}>
@@ -70,44 +78,47 @@ export function Home({ t, onSubmit, onNotice, theme, language, onOpenTask, compa
           {!compact && <MoonHero className={s.moon} theme={theme} active={draft.trim().length > 0} />}
         </div>
 
-        {!draft.trim() && <SmartActions t={t} language={language} files={files.files} onPick={(text) => { setDraft(text); setFocusRequest((n) => n + 1); }} />}
+        {recent && onOpenTask && <ContinueTask task={recent} language={language} onOpen={() => onOpenTask(recent.id)} />}
+        {scope === "work" && !draft.trim() && <SmartActions t={t} language={language} files={files.files} onPick={practice} />}
         <Composer
           className={s.composer}
           onContextMenu={(event) => openMenu(event, t.heading, [
-            ...(files.available ? [{ label: t.attach, icon: "paperclip" as const, onSelect: files.choose }] : []),
-            ...(bridge.tasks ? [{ label: t.chooseFolder, icon: "folder" as const, onSelect: chooseFolder }] : []),
+            ...(scope === "work" && files.available ? [{ label: t.attach, icon: "paperclip" as const, onSelect: files.choose }] : []),
+            ...(scope === "work" && bridge.tasks ? [{ label: t.chooseFolder, icon: "folder" as const, onSelect: chooseFolder }] : []),
           ])}
           onAttachmentContextMenu={(event, attachment) => openMenu(event, t.attachedFiles, [
             { label: t.removeAttachment, icon: "close", onSelect: () => files.remove(attachment.id) },
           ])}
-          placeholder={t.composerPlaceholder}
+          placeholder={scope === "ask" ? tc.ask : t.composerPlaceholder}
           inputLabel={t.heading}
           sendLabel={t.send}
           attachLabel={t.attach}
           value={draft}
           onValueChange={setDraft}
           focusRequest={focusRequest}
-          onSubmit={(text) => { onSubmit(text, folder?.path, files.files); files.clear(); }}
-          onAttach={files.available ? files.choose : undefined}
-          onDropFiles={files.available ? files.drop : undefined}
-          onPasteImages={files.available ? files.paste : undefined}
-          extra={<CheckToggle t={t} on={check} onChange={setCheck} disabled={review && !files.files.length} />}
-          options={bridge.agent && <ReviewToggle language={language} on={review} onChange={setReview} withFiles={!!files.files.length} />}
-          attachments={files.chips}
+          onSubmit={(text) => { onSubmit(text, scope === "work" ? folder?.path : undefined, scope === "work" ? files.files : undefined, undefined, scope); files.clear(); }}
+          onAttach={scope === "work" && files.available ? files.choose : undefined}
+          onDropFiles={scope === "work" && files.available ? files.drop : undefined}
+          onPasteImages={scope === "work" && files.available ? files.paste : undefined}
+          extra={scope === "work" && <CheckToggle t={t} on={check} onChange={setCheck} disabled={review && !files.files.length} />}
+          options={<>
+            <RequestMode language={language} scope={scope} onChange={setScope} folder={folder?.path}
+              onFolder={bridge.tasks ? chooseFolder : undefined} folderLabel={tc.chooseFolder} />
+            {scope === "work" && bridge.agent && <ReviewToggle language={language} on={review} onChange={setReview} withFiles={!!files.files.length} />}
+          </>}
+          attachments={scope === "work" ? files.chips : []}
           onRemoveAttachment={files.remove}
           removeLabel={t.removeAttachment}
-          folder={bridge.tasks ? {
-            label: t.workingIn,
-            name: folder?.name ?? t.newFolder,
-            path: folder?.path ?? t.newFolderPath,
-            onClick: chooseFolder,
-            actionLabel: t.chooseFolder,
-          } : undefined}
         />
 
         {modelLabel && <button type="button" className={s.allRecipes} onClick={onOpenModel}>{language === "ar" ? "النموذج" : "Model"} <b dir="auto">{modelLabel}</b></button>}
-        {!compact && <FirstProject language={language} onStart={(request) => { setDraft(request); setFocusRequest((n) => n + 1); }} />}
+        {!compact && !recent && <FirstProject language={language} onStart={practice} />}
+        {recent && <div><button type="button" className={s.allRecipes} onClick={() => setHelp(true)}><Icon name="info" size={14} />{tc.help}</button></div>}
+        <Dialog open={help} title={tc.tryDemo} onClose={() => setHelp(false)}>
+          <FirstProject language={language} onStart={(request) => { setHelp(false); practice(request); }} />
+        </Dialog>
         {!compact && <button type="button" className={s.allRecipes} onClick={() => {
+          setScope("work");
           setDraft((text) => text.startsWith(variantRequest(language)) ? text : variantRequest(language) + text);
           setFocusRequest((n) => n + 1);
         }}>{language === "ar" ? "جرّب تصميمين" : "Try two designs"}</button>}

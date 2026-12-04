@@ -81,20 +81,19 @@ export function initAgent() {
   // Deleting a task stops its run first.
   setTaskStopper((taskId) => { for (const run of runs.values()) if (run.taskId === taskId) run.session.stop(); });
 
-  ipcMain.handle("agent:start", async (event, { taskId, prompt, language, folder, attachments, check, retry, editLast, review, quote, pointed, detail, folderName: given }) => {
+  ipcMain.handle("agent:start", async (event, { taskId, prompt, language, folder, attachments, check, scope, retry, editLast, review, quote, pointed, detail, folderName: given }) => {
     const lang = language === "ar" ? "ar" : "en";
     const text = String(prompt);
     const runId = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     const editing = typeof editLast === "string";
     if (editing && (!hasTask(taskId) || !text.trim())) throw new Error("There is no request to replace.");
-    const chosen = typeof folder === "string" ? folder : undefined;
+    const chosen = scope !== "ask" && typeof folder === "string" ? folder : undefined;
     const conn = connection();
     // A new task without a chosen folder gets one named by the model (short, English, descriptive).
     const named = typeof given === "string" ? toFolderName(given) : "";
-    const folderName = chosen || hasTask(taskId) ? "" : named || (conn ? await suggestFolderName(conn, text) : "");
+    const folderName = chosen || hasTask(taskId) ? "" : named || (conn && scope !== "ask" ? await suggestFolderName(conn, text) : "");
     const task = await getTask(taskId, { prompt: text, folder: chosen, folderName });
     if (reviewing.has(task.meta.id) || await readReview(task)) throw new Error("Finish reviewing the proposed changes first.");
-    const brief = await readBrief(task);
     const quoted = typeof quote === "string" ? quote.trim().slice(0, 2000) : "";
     let lastUser;
     let lastEdit;
@@ -108,7 +107,10 @@ export function initAgent() {
         throw new Error("The latest request changed.");
       }
     }
-    const inReview = review === true || ((editing || retry) && (lastEdit?.review ?? lastUser?.review) === true);
+    const answerOnly = (editing || retry ? (lastEdit?.scope ?? lastUser?.scope ?? "work") : scope) === "ask";
+    if (answerOnly && (attachments?.length || pointed)) throw new Error("Question mode does not use files or preview selections.");
+    const brief = answerOnly ? null : await readBrief(task);
+    const inReview = !answerOnly && (review === true || ((editing || retry) && (lastEdit?.review ?? lastUser?.review) === true));
     if (inReview && attachments?.length) throw new Error("Send attachments separately from Review changes.");
     const fileReview = inReview ? new FileReview(await realpath(task.meta.folder)) : null;
     latestRun.set(task, runId);
@@ -123,8 +125,8 @@ export function initAgent() {
     // "Point at it": tell the model exactly which part of the page the person means.
     const pointNote = pointed?.context ? String(pointed.context).slice(0, 600) : "";
     const note = [
-      await takeRewindNote(task), pointNote,
-      brief.enabled ? `[The person's project brief]\n${brief.text}\n[End of project brief]` : "",
+      answerOnly ? "" : await takeRewindNote(task), pointNote,
+      brief?.enabled ? `[The person's project brief]\n${brief.text}\n[End of project brief]` : "",
       quoted ? `[Passage the person is asking about, quoted from a previous reply]\n${quoted}\n[End of quote]` : "",
     ].filter(Boolean).join("\n");
     const request = !note ? prepared : typeof prepared === "string" ? `${note}
@@ -140,7 +142,7 @@ ${prepared}` : [{ type: "text", text: note }, ...prepared];
         typeof entry.content === "string" && (entry.content === lastUser.text || entry.content.endsWith("\n\n" + lastUser.text)));
       const start = lastEdit?.historyStart ?? lastUser.historyStart ?? (legacyStart < 0 ? history.length : legacyStart);
       history = history.slice(0, start);
-      const revision = { type: "user-edited", text, historyStart: history.length, ...(inReview ? { review: true } : {}) };
+      const revision = { type: "user-edited", text, historyStart: history.length, scope: answerOnly ? "ask" : "work", ...(inReview ? { review: true } : {}) };
       await record(revision);
       if (!event.sender.isDestroyed()) event.sender.send("agent:event", runId, revision);
     } else if (retry) {
@@ -154,7 +156,7 @@ ${prepared}` : [{ type: "text", text: note }, ...prepared];
       } else if (last?.role === "user") { ask = last.content; history = history.slice(0, -1); }
       else ask = lang === "ar" ? "توقّف الطلب السابق بسبب خطأ. تابع من حيث توقفت." : "The last request was cut off by an error. Carry on from where you stopped.";
     } else {
-      record({ type: "user", text, historyStart: history.length, ...(quoted ? { quote: quoted } : {}), ...(inReview ? { review: true } : {}),
+      record({ type: "user", text, historyStart: history.length, scope: answerOnly ? "ask" : "work", ...(quoted ? { quote: quoted } : {}), ...(inReview ? { review: true } : {}),
         ...(names.length ? { attachments: names } : {}), ...(pointed?.label ? { pointed: String(pointed.label).slice(0, 140) } : {}) });
     }
 
@@ -163,8 +165,8 @@ ${prepared}` : [{ type: "text", text: note }, ...prepared];
       return { runId, folder: task.meta.folder };
     }
 
-    const allowed = await allowedFor(task);
-    const session = new AgentSession(ask, { connection: conn, workspace: fileReview?.workspace ?? task.workspace, review: fileReview ?? undefined, checkpoints: task.checkpoints, language: lang, history, preApproved: (tool) => allowed.has(tool), check: check !== false, detail: detail === "short" ? "short" : "full" });
+    const allowed = answerOnly ? new Set() : await allowedFor(task);
+    const session = new AgentSession(ask, { connection: conn, workspace: fileReview?.workspace ?? task.workspace, review: fileReview ?? undefined, checkpoints: task.checkpoints, language: lang, history, preApproved: (tool) => allowed.has(tool), answerOnly, check: check !== false, detail: detail === "short" ? "short" : "full" });
     /** requestId → tool, so "Allow for this task" knows what to remember. */
     const asked = new Map();
     session.onEvent((e) => { if (e.type === "permission" && e.tool) asked.set(e.requestId, e.tool); });
@@ -196,7 +198,7 @@ ${prepared}` : [{ type: "text", text: note }, ...prepared];
         return;
       } finally { runs.delete(runId); }
       // "What next?": three short follow-ups, only after a task that finished well.
-      if (!finishedWell || latestRun.get(task) !== runId) return;
+      if (answerOnly || !finishedWell || latestRun.get(task) !== runId) return;
       const answer = String([...session.messages].reverse().find((m) => m.role === "assistant" && m.content)?.content ?? "");
       // Usually the agent wrote them on its last NEXT: line; otherwise ask once (a backup).
       const written = splitNextLine(answer).next;

@@ -7,6 +7,7 @@ import { demoEngine } from "./agent/demo";
 import { electronEngine, type DesktopEngine, type RunSnapshot } from "./agent/electron";
 import { CommandPalette, RunDock, desktopText, type PaletteAction } from "./DesktopTools";
 import type { DesktopPanel } from "./Work";
+import type { RequestScope } from "./agent/types";
 
 // The real engine inside the desktop app; the scripted demo in a plain browser (design work).
 const engineCache = new Map<string, DesktopEngine>();
@@ -30,8 +31,8 @@ import { ContextMenus, useContextMenu } from "./ContextMenu";
 import { Button, Dialog, Toast } from "@encelium/ui";
 import type { Attachment } from "./bridge";
 
-/** prompt/folder are set for a brand-new task; a saved task re-opens without them. */
-type View = { kind: "home" } | { kind: "task"; id: string; prompt?: string; folder?: string; attachments?: Attachment[]; folderName?: string };
+/** The prompt is set only for a brand-new task. */
+type View = { kind: "home" } | { kind: "task"; id: string; prompt?: string; folder?: string; attachments?: Attachment[]; folderName?: string; scope?: RequestScope };
 type Notice = { message: string; tone: "safe" | "neutral" };
 
 function taskTitle(prompt: string) {
@@ -74,6 +75,7 @@ export function App() {
   const [view, setView] = useState<View>({ kind: "home" });
   // Saved tasks (desktop app) or this session's tasks (browser preview, demo agent).
   const [tasks, setTasks] = useState<{ id: string; title: string; prompt?: string; folder?: string }[]>([]);
+  const homeVisible = view.kind === "home";
   const [deleting, setDeleting] = useState<{ id: string; title: string; folder?: string } | null>(null);
   const [savingRecipe, setSavingRecipe] = useState<{ id: string; title: string } | null>(null);
   // Chats with a task still working (also ones not on screen), for the sidebar's dot.
@@ -126,9 +128,21 @@ export function App() {
 
   useEffect(() => {
     bridge.getSettings().then(setSettings);
-    bridge.tasks?.list().then((saved) => setTasks(saved.map((x) => ({ id: x.id, title: taskTitle(x.title), folder: x.folder }))));
     return bridge.onEffectiveTheme((effectiveTheme) => setSettings((s) => (s ? { ...s, effectiveTheme } : s)));
   }, []);
+  useEffect(() => {
+    if (!homeVisible || !bridge.tasks) return;
+    let live = true;
+    bridge.tasks.list().then((saved) => {
+      if (!live) return;
+      const ids = new Set(saved.map((task) => task.id));
+      setTasks((previous) => [
+        ...previous.filter((task) => task.prompt !== undefined && !ids.has(task.id)),
+        ...saved.map((task) => ({ id: task.id, title: taskTitle(task.title), folder: task.folder })),
+      ]);
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [homeVisible]);
 
   // Theme and language live on <html>, so every component (and dialogs in portals) follows them.
   useEffect(() => {
@@ -163,10 +177,10 @@ export function App() {
   }).reverse();
   const update = (patch: Partial<Pick<Settings, "theme" | "language" | "welcomed" | "detail">>) => bridge.setSettings(patch).then(setSettings);
 
-  const startTask = (prompt: string, folder?: string, attachments?: Attachment[], meta?: { title: string; folderName: string }) => {
+  const startTask = (prompt: string, folder?: string, attachments?: Attachment[], meta?: { title: string; folderName: string }, scope: RequestScope = "work") => {
     const id = `task-${Date.now()}`;
     setTasks((prev) => [{ id, title: taskTitle(meta?.title || prompt || attachments?.[0]?.name || ""), prompt }, ...prev]);
-    setView({ kind: "task", id, prompt, folder, attachments, folderName: meta?.folderName });
+    setView({ kind: "task", id, prompt, folder, attachments, folderName: meta?.folderName, scope });
     // A recipe's chat is named after the recipe, not its long request.
     if (meta?.title) setTimeout(() => bridge.tasks?.rename({ taskId: id, title: meta.title }), 1200);
     // The folder is only known once the task starts; refresh the list to get it.
@@ -189,7 +203,7 @@ export function App() {
     if (view.kind === "task" && view.id === id) return;
     setOpenCount((n) => n + 1);
     // The desktop app re-opens the saved history; the browser demo has nothing saved, so it re-runs.
-    setView(bridge.tasks ? { kind: "task", id } : { kind: "task", id, prompt: task.prompt });
+    setView(bridge.tasks ? { kind: "task", id, folder: task.folder } : { kind: "task", id, prompt: task.prompt });
   };
 
   const renameTask = async (id: string, title: string) => {
@@ -275,7 +289,9 @@ export function App() {
           <Splitter className="app-sidebar-handle" label={t.layout.resize} width={sidebarWidth} onChange={setSidebarWidth} containerRef={bodyRef} min={200} max={420} minAfter={480} initial={256} />
         )}</div>}
         {view.kind === "home" ? (
-          <Home t={t} theme={settings.effectiveTheme} language={settings.language} compact={compact} modelLabel={modelLabel} onOpenModel={() => setModelOpen(true)} onOpenTask={openTask} onSubmit={startTask} onNotice={(message) => setNotice({ message, tone: "neutral" })} />
+          <Home t={t} theme={settings.effectiveTheme} language={settings.language} compact={compact} modelLabel={modelLabel}
+            recent={tasks[0] ? { ...tasks[0], snapshot: runStates.find((run) => run.id === tasks[0]?.id)?.snapshot } : undefined}
+            onOpenModel={() => setModelOpen(true)} onOpenTask={openTask} onSubmit={startTask} onNotice={(message) => setNotice({ message, tone: "neutral" })} />
         ) : (
           <Work
             key={`${view.id}-${openCount}`}
@@ -287,6 +303,7 @@ export function App() {
             folderName={view.folderName}
             language={settings.language}
             engine={engineFor(view.id)}
+            initialScope={view.scope}
             panelRequest={panelRequest?.taskId === view.id ? panelRequest : null}
             detail={settings.detail}
             modelLabel={modelLabel}

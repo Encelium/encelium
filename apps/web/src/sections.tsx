@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from "react";
-import { Icon, Logo, Message, PermissionPrompt, PlanCard, StatusIcon } from "@encelium/ui";
+import { useEffect, useState } from "react";
+import { Icon, Logo } from "@encelium/ui";
 import type { IconName } from "@encelium/ui";
 import type { Copy } from "./strings.ts";
 import { Moon } from "./Moon.tsx";
-import { Reveal, useParallax } from "./Reveal.tsx";
+import { Reveal } from "./Reveal.tsx";
+import { release } from "./release.ts";
 
 // Served from the GitHub release, so the site never ships a 100 MB file itself.
-const INSTALLER = "https://github.com/Encelium/encelium/releases/download/v0.1.2/Encelium-Setup-0.1.2.exe";
+const INSTALLER = release.installer;
 
 /* ── Nav ────────────────────────────────────────────────────────── */
 
@@ -45,268 +46,11 @@ export function Nav({ t, lang, onLang, theme, onTheme }: { t: Copy; lang: "en" |
         </button>
         <div className="seg" role="group" aria-label="Language">
           <button className={["seg-btn", lang === "en" ? "on" : ""].join(" ")} aria-pressed={lang === "en"} onClick={() => onLang("en")}>EN</button>
-          <button className={["seg-btn", lang === "ar" ? "on" : ""].join(" ")} aria-pressed={lang === "ar"} onClick={() => onLang("ar")}>ع</button>
+          <button className={["seg-btn", lang === "ar" ? "on" : ""].join(" ")} aria-pressed={lang === "ar"} onClick={() => onLang("ar")}>AR</button>
         </div>
         <a className="btn btn-primary" href="#download">{t.nav.download}</a>
       </div>
     </nav>
-  );
-}
-
-/* ── Typewriter: example requests cycling in the hero ──────────── */
-
-export function Typewriter({ phrases }: { phrases: string[] }) {
-  const [text, setText] = useState(phrases[0]);
-  useEffect(() => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let i = 0;
-    let pos = phrases[0].length;
-    let dir: 1 | -1 = -1;
-    let timer = 0;
-    const tick = () => {
-      const p = phrases[i];
-      pos += dir;
-      setText(p.slice(0, Math.max(0, pos)));
-      if (dir < 0 && pos <= 0) { dir = 1; i = (i + 1) % phrases.length; timer = window.setTimeout(tick, 380); return; }
-      if (dir > 0 && pos >= phrases[i].length) { dir = -1; timer = window.setTimeout(tick, 2200); return; }
-      timer = window.setTimeout(tick, dir < 0 ? 24 : 44);
-    };
-    timer = window.setTimeout(tick, 1900);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  return <p className="hero-examples" aria-hidden="true"><span dir="auto">{text}</span><i className="caret" /></p>;
-}
-
-/* ── Try it: a scripted taste of the agent, right in the hero ──── */
-
-function TryBox({ t }: { t: Copy }) {
-  const u = t.hero.try;
-  const [text, setText] = useState("");
-  const [stage, setStage] = useState<"idle" | "q" | "work" | "done">("idle");
-  const [picked, setPicked] = useState<string | null>(null);
-  const timers = useRef<number[]>([]);
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
-  const later = (fn: () => void, ms: number) => { timers.current.push(window.setTimeout(fn, ms)); };
-  const ask = () => { if (text.trim()) { setStage("q"); setPicked(null); } };
-  const pick = (o: string) => { setPicked(o); setStage("work"); later(() => setStage("done"), 2000); };
-  const reset = () => { setStage("idle"); setText(""); setPicked(null); };
-
-  return (
-    <div className="try">
-      <p className="try-label">{u.label}</p>
-      <div className="try-bar">
-        <input
-          value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ask()}
-          placeholder={u.ph} dir="auto" disabled={stage !== "idle"} aria-label={u.ph}
-        />
-        {stage === "idle"
-          ? <button className="btn btn-primary try-send" onClick={ask}>{u.send}</button>
-          : <button className="btn btn-ghost try-send" onClick={reset}>{u.again}</button>}
-      </div>
-      {stage !== "idle" && (
-        <div className="try-card">
-          <div className="try-user">{text}</div>
-          {stage === "q" && (
-            <div className="q-card">
-              <p className="qt">{u.q}</p>
-              <div className="q-opts">{u.opts.map((o, k) => <button className={["q-opt", k === 0 ? "rec" : ""].join(" ")} key={o} onClick={() => pick(o)}>{o}</button>)}</div>
-            </div>
-          )}
-          {stage === "work" && <div className="work-line"><StatusIcon status="working" label={u.working} /> {u.working}</div>}
-          {stage === "done" && (
-            <>
-              {picked && <div className="try-answer">{picked}</div>}
-              <div className="work-line"><StatusIcon status="done" label={u.done} /> {u.done}</div>
-              <div className="try-preview" aria-hidden="true">
-                <div className="prev-bar"><i /><i /><i /></div>
-                <div className="prev-hero">{t.ui.previewTitle}</div>
-                <div className="prev-lines"><i /><i /><i /><i /></div>
-              </div>
-              <span className="chip try-demo"><Icon name="info" size={13} /> {u.demo}</span>
-            </>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/* ── Hero ───────────────────────────────────────────────────────── */
-
-export function Hero({ t, theme }: { t: Copy; theme: "light" | "dark" }) {
-  const moon = useParallax(0.1);
-  return (
-    <header className="hero" id="top">
-      <div className="wrap hero-in">
-        <div>
-          <Reveal><span className="kicker">{t.hero.kicker}</span></Reveal>
-          <h1 aria-label={t.hero.title.join(" ")}>
-            {/* Animated words are aria-hidden: screen readers and copy-paste get the plain sentence; eyes get the rise animation. */}
-            <span aria-hidden="true">{t.hero.title.map((line) => <span key={line}>{line.split(" ").map((w, i) => <span className="word" key={i}>{w}</span>)}</span>)}</span>
-          </h1>
-          <Reveal delay={120}><p className="lead">{t.hero.sub}</p></Reveal>
-          <Reveal delay={220}>
-            <div className="hero-cta">
-              <a className="btn btn-primary btn-lg" href={INSTALLER} download>
-                <Icon name="download" size={18} /> {t.hero.cta}
-              </a>
-              <a className="btn btn-ghost btn-lg" href="#how">{t.hero.secondary}</a>
-            </div>
-            <p className="hero-note">{t.hero.ctaNote}</p>
-          </Reveal>
-          <Reveal delay={320}>
-            <div className="hero-trust">{t.hero.trust.map((c) => <span className="chip" key={c}><Icon name="check" size={13} /> {c}</span>)}</div>
-          </Reveal>
-          <Reveal delay={420}><TryBox t={t} /></Reveal>
-          <Typewriter key={t.dir} phrases={[...t.hero.examples]} />
-        </div>
-        <div className="hero-moon">
-          <div className="moon-par" ref={moon}>
-            <Moon theme={theme} w={420} h={380} r={148} plates={100} jets={9} speed={85} rate={2.4} seed={7} />
-          </div>
-        </div>
-      </div>
-    </header>
-  );
-}
-
-/* ── Steps ──────────────────────────────────────────────────────── */
-
-export function Steps({ t }: { t: Copy }) {
-  return (
-    <section className="wrap" id="how" style={{ paddingTop: "var(--section-gap)" }}>
-      <Reveal><span className="kicker">{t.steps.kicker}</span></Reveal>
-      <Reveal delay={80}><h2 className="h2" style={{ marginTop: "var(--space-4)" }}>{t.steps.title}</h2></Reveal>
-      <ol className="steps-grid" style={{ listStyle: "none", margin: 0, padding: 0 }}>
-        {t.steps.items.map((s, i) => (
-          <Reveal as="li" className="step" delay={i * 120} key={s.t}>
-            <span className="n" />
-            <h3>{s.t}</h3>
-            <p>{s.d}</p>
-          </Reveal>
-        ))}
-      </ol>
-    </section>
-  );
-}
-
-/* ── Showcase: one window, three screens on scroll ──────────────── */
-
-export function Showcase({ t }: { t: Copy }) {
-  const stickyRef = useRef<HTMLDivElement>(null);
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const [i, setI] = useState(0);
-
-  useEffect(() => {
-    const wrap = wrapRef.current;
-    if (!wrap) return;
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { setI(2); return; }
-    let raf = 0;
-    const update = () => {
-      raf = 0;
-      const rect = wrap.getBoundingClientRect();
-      const span = rect.height - innerHeight;
-      const p = Math.min(1, Math.max(0, -rect.top / Math.max(1, span)));
-      setI(Math.min(2, Math.floor(p * 3)));
-    };
-    const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
-    update();
-    addEventListener("scroll", onScroll, { passive: true });
-    addEventListener("resize", onScroll);
-    return () => { removeEventListener("scroll", onScroll); removeEventListener("resize", onScroll); if (raf) cancelAnimationFrame(raf); };
-  }, []);
-
-  const u = t.ui;
-  return (
-    <section className="showcase wrap" ref={wrapRef} style={{ height: "280vh" }}>
-      <div className="show-sticky" ref={stickyRef}>
-        <div className="show-head">
-          <Reveal><span className="kicker">{t.showcase.kicker}</span></Reveal>
-          <Reveal delay={80}><h2 className="h2" style={{ marginTop: "var(--space-4)" }}>{t.showcase.title}</h2></Reveal>
-        </div>
-
-        <div className="window">
-          <div className="titlebar">
-            <Logo size={16} /> <span className="name">Encelium</span>
-            <div className="tb-buttons"><i /><i /><i /></div>
-          </div>
-          <div className="screens">
-            {/* 1 · it asks instead of guessing */}
-            <div className={["screen", i === 0 ? "on" : ""].join(" ")}>
-              <div className="chat-col">
-                <Message role="user">{u.user1}</Message>
-                <div className="q-card">
-                  <p className="qt">{u.question.title}</p>
-                  <div className="q-opts">
-                    {u.question.options.map((o, k) => <span className={["q-opt", k === 0 ? "rec" : ""].join(" ")} key={o}>{o}</span>)}
-                  </div>
-                </div>
-              </div>
-              <div className="prev-col">
-                <div className="prev-frame prev-empty">
-                  <Icon name="browser" size={22} />
-                  <span>{u.previewSoon}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* 2 · plan, steps, permission */}
-            <div className={["screen", i === 1 ? "on" : ""].join(" ")}>
-              <div className="chat-col">
-                <PlanCard
-                  steps={[
-                    { label: u.planSteps[0], status: "done" },
-                    { label: u.planSteps[1], status: "active" },
-                    { label: u.planSteps[2], status: "pending" },
-                  ]}
-                  statusLabels={u.stepStates}
-                />
-                <div className="work-line"><StatusIcon status="working" label={u.working} /> {u.working}</div>
-                <PermissionPrompt
-                  level="careful"
-                  levelLabel={u.perm.levelLabel}
-                  title={u.perm.title}
-                  description={u.perm.description}
-                  details={u.perm.details}
-                  detailsLabels={{ show: u.perm.show, hide: u.perm.hide }}
-                  actions={<span className="q-opt">{u.perm.allow}</span>}
-                  icon="wrench"
-                />
-              </div>
-              <div className="prev-col">
-                <div className="prev-frame">
-                  <div className="prev-bar"><i /><i /><i /></div>
-                  <div className="prev-hero building">{u.previewTitle}</div>
-                  <div className="prev-lines"><i /><i /><i /></div>
-                </div>
-              </div>
-            </div>
-
-            {/* 3 · the result, live, rewindable */}
-            <div className={["screen", i === 2 ? "on" : ""].join(" ")}>
-              <div className="chat-col">
-                <Message role="assistant">{u.done}</Message>
-                <div className="next-chips">{u.next.map((n) => <span className="q-opt" key={n}>{n}</span>)}</div>
-              </div>
-              <div className="prev-col">
-                <div className="prev-frame">
-                  <div className="prev-bar"><i /><i /><i /></div>
-                  <div className="prev-hero">{u.previewTitle}</div>
-                  <div className="prev-lines"><i /><i /><i /><i /></div>
-                </div>
-                <div className="rewind-demo">
-                  <span className="chip"><Icon name="rewind" size={14} /> {u.rewind}: {u.before}</span>
-                  <span className="chip">{u.now}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <p className="caption" key={i}>{t.showcase.captions[i]}</p>
-      </div>
-    </section>
   );
 }
 
@@ -357,34 +101,6 @@ export function Gallery({ t }: { t: Copy }) {
             </div>
             <h3>{g.t}</h3>
             <p>{g.d}</p>
-          </Reveal>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-/* ── Jargon translator: other tools vs Encelium ─────────────────── */
-
-export function Jargon({ t }: { t: Copy }) {
-  return (
-    <section className="jargon wrap">
-      <Reveal><span className="kicker">{t.jargon.kicker}</span></Reveal>
-      <Reveal delay={80}>
-        <h2 className="h2" style={{ marginTop: "var(--space-4)", maxWidth: "22ch" }}>{t.jargon.title}</h2>
-        <p className="lead" style={{ marginTop: "var(--space-4)" }}>{t.jargon.lead}</p>
-      </Reveal>
-      <div className="jargon-table">
-        <Reveal className="jargon-head">
-          <span className="jh them">{t.jargon.them}</span>
-          <span className="jh-arrow" aria-hidden="true" />
-          <span className="jh us">{t.jargon.us}</span>
-        </Reveal>
-        {t.jargon.rows.map((r, k) => (
-          <Reveal className="jargon-row" delay={k * 80} key={r.us}>
-            <span className="jr them">{r.them}</span>
-            <span className="jr-arrow" aria-hidden="true"><Icon name="arrowRight" size={16} /></span>
-            <span className="jr us">{r.us}</span>
           </Reveal>
         ))}
       </div>
@@ -562,35 +278,6 @@ export function Bonus({ t }: { t: Copy }) {
   );
 }
 
-/* ── Ocean band ────────────────────────────────────────────────────────────────── */
-
-export function Ocean({ t }: { t: Copy }) {
-  const moon = useParallax(0.06);
-  return (
-    <section className="ocean" data-theme="dark">
-      <div className="ocean-moon">
-        <div ref={moon}>
-          {/* h > 2r + 16: the sphere's crown keeps headroom inside the canvas,
-              so nothing slices through the top of the moon. */}
-          <Moon theme="dark" w={1100} h={840} r={350} plates={120} jets={12} speed={90} rate={2.6} seed={11} />
-        </div>
-      </div>
-      <div className="wrap ocean-in ocean-content">
-        <Reveal><h2 className="big">{t.ocean.big}</h2></Reveal>
-        <Reveal delay={140}><p className="lead">{t.ocean.sub}</p></Reveal>
-        <Reveal delay={260}>
-          <div className="ocean-chips">
-            {t.ocean.facts.map((f) => <span className="chip" key={f.t}><Icon name={f.icon as IconName} size={14} /> {f.t}</span>)}
-          </div>
-        </Reveal>
-      </div>
-    </section>
-  );
-}
-
-/* ── FAQ ────────────────────────────────────────────────────────── */
-
-/** One FAQ row: opens and closes with a height animation. */
 function FaqItem({ q, a }: { q: string; a: string }) {
   const [open, setOpen] = useState(false);
   return (
@@ -640,7 +327,7 @@ export function Download({ t, theme }: { t: Copy; theme: "light" | "dark" }) {
           <a className="btn btn-primary btn-lg" href={INSTALLER} download>
             <Icon name="download" size={18} /> {t.download.cta}
           </a>
-          <span className="dl-meta">{t.download.version}</span>
+          <span className="dl-meta">{t.download.version.replace("{version}", release.version)}</span>
           <Moon theme={theme} w={220} h={190} r={64} plates={80} jets={6} speed={70} rate={1.8} seed={3} />
         </div>
       </Reveal>

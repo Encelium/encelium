@@ -19,7 +19,8 @@ import { BriefDialog, ChatOutline, ReviewDialog } from "./ProjectTools";
 import { projectToolsText } from "./projectToolsText";
 import { desktopText, FileTrail, RewindFilmstrip, Scratchpad, type FileTrailEntry } from "./DesktopTools";
 import type { Strings } from "./i18n";
-import type { AgentEngine, AgentEvent, AgentRun } from "./agent/types";
+import type { AgentEngine, AgentEvent, AgentRun, RequestScope } from "./agent/types";
+import { FolderSummary, RequestMode, taskContextText } from "./TaskContext";
 import s from "./Work.module.css";
 
 type PermissionEvent = Extract<AgentEvent, { type: "permission" }>;
@@ -27,7 +28,7 @@ const approvalTone = (event: PermissionEvent) => event.level === "risky" ? "care
 type PlanEvent = Extract<AgentEvent, { type: "plan" }>;
 
 type Item =
-  | { kind: "user"; id: string; text: string; attachments?: string[]; pointed?: string; quote?: string; edited?: boolean }
+  | { kind: "user"; id: string; text: string; scope?: RequestScope; attachments?: string[]; pointed?: string; quote?: string; edited?: boolean }
   | { kind: "assistant"; id: string; text: string }
   | { kind: "plan"; id: string; plan: PlanEvent }
   | { kind: "activity"; id: string; text: string }
@@ -39,7 +40,7 @@ type Item =
 interface Checkpoint { id: string; label: string; at: number }
 interface Status { phase: "thinking" | "working"; text: string }
 
-export type DesktopPanel = "preview" | "files" | "rewind" | "outline" | "scratch" | "trail";
+export type DesktopPanel = "project" | "preview" | "files" | "rewind" | "outline" | "scratch" | "trail";
 
 export interface WorkProps {
   t: Strings;
@@ -52,6 +53,7 @@ export interface WorkProps {
   attachments?: Attachment[];
   /** New task only: a folder name to use (from a recipe). */
   folderName?: string;
+  initialScope?: RequestScope;
   language: Language;
   engine: AgentEngine;
   /** How much the agent explains (from Settings). */
@@ -160,10 +162,15 @@ function MessageEditor({ t, original, replace, disabled, onCancel, onSend }: {
   );
 }
 
-export function Work({ t, taskId, prompt, folder, attachments, folderName, language, engine, detail = "full", modelLabel, onOpenModel, panelRequest, panel = { open: true, mode: "docked", onClose: () => {}, onOpen: () => {} } }: WorkProps) {
+export function Work({ t, taskId, prompt, folder, attachments, folderName, initialScope = "work", language, engine, detail = "full", modelLabel, onOpenModel, panelRequest, panel = { open: true, mode: "docked", onClose: () => {}, onOpen: () => {} } }: WorkProps) {
   const openMenu = useContextMenu();
   const toolsText = projectToolsText(language);
   const desk = desktopText(language);
+  const context = taskContextText(language);
+  const [scope, setScope] = useState<RequestScope>(initialScope);
+  const workMode = scope === "work";
+  const [projectFolder, setProjectFolder] = useState(folder);
+  const [fileCount, setFileCount] = useState(0);
   const [chatWidth, setChatWidth] = useRememberedNumber("encelium.chatWidth", 480);
   const workRef = useRef<HTMLElement>(null);
   const [items, setItems] = useState<Item[]>([]);
@@ -182,7 +189,7 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
       setNotice(language === "ar" ? "تعذّر عرض نقطة التراجع." : "Couldn’t inspect this Rewind point.");
     }
   };
-  const [tab, setTab] = useState<DesktopPanel>("files");
+  const [tab, setTab] = useState<DesktopPanel>("project");
   const [trail, setTrail] = useState<FileTrailEntry[]>([]);
   useEffect(() => { if (panelRequest) setTab(panelRequest.tab); }, [panelRequest]);
   const [outlineActive, setOutlineActive] = useState("");
@@ -229,7 +236,7 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
   const [editingId, setEditingId] = useState<string | null>(null);
   const [check, setCheck] = useCheckResult();
   const [focusRequest, setFocusRequest] = useState(0);
-  const [queue, setQueue] = useState<string[]>([]);
+  const [queue, setQueue] = useState<{ text: string; scope: RequestScope }[]>([]);
   // "Point at it": picking a part of the preview, and the part picked for the next message.
   const [picking, setPicking] = useState(false);
   const [pointed, setPointed] = useState<{ tag: string; text: string; path: string } | null>(null);
@@ -257,7 +264,7 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
     const planId = `plan-${n}`;
     switch (e.type) {
       case "user":
-        setItems((prev) => [...prev, { kind: "user", id: `user-${n}`, text: e.text, attachments: e.attachments, pointed: e.pointed, quote: e.quote }]);
+        setItems((prev) => [...prev, { kind: "user", id: `user-${n}`, text: e.text, scope: e.scope, attachments: e.attachments, pointed: e.pointed, quote: e.quote }]);
         break;
       case "user-edited":
         pointOfRun.current.delete(n);
@@ -266,7 +273,7 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
           while (at >= 0 && prev[at]?.kind !== "user") at--;
           const item = prev[at];
           if (!item || item.kind !== "user") return prev;
-          return [...prev.slice(0, at), { ...item, text: e.text, edited: true }];
+          return [...prev.slice(0, at), { ...item, text: e.text, scope: e.scope ?? item.scope, edited: true }];
         });
         break;
       case "review-ready":
@@ -371,23 +378,23 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
     }
   }, [refreshReview]);
 
-  const startRun = useCallback((text: string, files?: Attachment[], retry = false, point?: { label: string; context: string }, editLast?: string, quoted?: string) => {
+  const startRun = useCallback((text: string, files?: Attachment[], retry = false, point?: { label: string; context: string }, editLast?: string, quoted?: string, requestScope: RequestScope = scope) => {
     // A retry belongs to the same request: same number, no new message, the error goes away.
     const n = retry || editLast !== undefined ? Math.max(counter.current, 1) : ++counter.current;
     unsubRef.current?.();
     setItems((prev) => prev.filter((i) => i.kind !== "suggestions"));
     if (retry) apply({ type: "retried" }, n);
-    else if (editLast === undefined) apply({ type: "user", text, attachments: files?.length ? files.map((f) => f.name) : undefined, pointed: point?.label, quote: quoted }, n);
+    else if (editLast === undefined) apply({ type: "user", text, scope: requestScope, attachments: files?.length ? files.map((f) => f.name) : undefined, pointed: point?.label, quote: quoted }, n);
     setRunning(true);
     setStatus(null);
     setQuietStatus(n === 1);
     stuck.current = true;
     const run = engine.start(text, { language, folder: firstRun.current ? folder : undefined, folderName: firstRun.current ? folderName : undefined,
-      attachments: files, check, retry, editLast, review: reviewMode && !files?.length, quote: quoted, pointed: point, detail });
+      attachments: files, scope: requestScope, check: requestScope === "work" && check, retry, editLast, review: requestScope === "work" && reviewMode && !files?.length, quote: quoted, pointed: point, detail });
     firstRun.current = false;
     runRef.current = run;
     unsubRef.current = run.onEvent((e) => apply(e, n, true));
-  }, [engine, language, folder, folderName, apply, check, detail, reviewMode]);
+  }, [engine, language, folder, folderName, apply, check, detail, reviewMode, scope]);
 
   // New task: start it. Saved task: show what happened, then wait for a follow-up.
   useEffect(() => {
@@ -421,6 +428,7 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
         if (!alive.current) return;
         for (const e of events) {
           if (e.type === "user") counter.current++;
+          if (e.type === "user" || e.type === "user-edited") setScope(e.scope ?? "work");
           apply(e, Math.max(counter.current, 1));
         }
         // Still working (the chat was left while it ran)? Attach to it and carry on live.
@@ -455,6 +463,7 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
       const currentRevision = ++revision;
       const [defaultPage, files] = await Promise.all([tasks.findPreview({ taskId }), tasks.listFiles({ taskId })]);
       if (!live || currentRevision !== revision) return;
+      setFileCount(files.length);
       const pages = new Set(files.map((file) => file.path));
       const both = variantPages.every((file) => pages.has(file));
       setHasVariants(both);
@@ -462,14 +471,22 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
       setPage(found);
       setPageVersion((v) => v + 1);
       if (found && !hadPage.current) setTab((current) => current === "files" ? "preview" : current);
-      if (!found) setTab((current) => (current === "preview" ? "files" : current)); // the page went away
+      if (!found) setTab((current) => (current === "preview" ? "project" : current)); // the page went away
       hadPage.current = !!found;
     };
     const update = () => { void refresh().catch(() => {}); };
     update();
     const off = tasks.onFilesChanged((id) => { if (id === taskId) update(); });
     return () => { live = false; off(); };
-  }, [taskId, preferredPage]);
+  }, [taskId, preferredPage, running]);
+  useEffect(() => {
+    let live = true;
+    bridge.tasks?.list().then((tasks) => {
+      const path = tasks.find((task) => task.id === taskId)?.folder;
+      if (live && path) setProjectFolder(path);
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [taskId, running, fileCount]);
 
   const answer = (item: Extract<Item, { kind: "permission" }>, allowed: boolean, remember = false) => {
     setItems((prev) => prev.map((i) => (i.id === item.id && i.kind === "permission" ? { ...i, answer: allowed, remember } : i)));
@@ -524,12 +541,20 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
     if (!finishedWell) return; // after an error or a stop, the queue waits for the person
     const [next, ...rest] = queue;
     setQueue(rest);
-    startRun(next!);
+    if (next) startRun(next.text, undefined, false, undefined, undefined, undefined, next.scope);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running, queue, items, reviewOpen, proposal]);
 
   const latestUser = [...items].reverse().find((i): i is Extract<Item, { kind: "user" }> => i.kind === "user");
   const lastRequest = latestUser?.text;
+  const question = running ? [...items].reverse().find((item): item is Extract<Item, { kind: "question" }> => item.kind === "question" && item.answer === undefined) : undefined;
+  const questionInPanel = !!question && panel.open && tab === "project";
+  const showQuestion = (item: Extract<Item, { kind: "question" }>) => (
+    <QuestionCard key={item.id} t={t} question={item.question} options={item.options} answer={item.answer} disabled={!running} onAnswer={(text) => {
+      setItems((prev) => prev.map((i) => i.id === item.id && i.kind === "question" ? { ...i, answer: text } : i));
+      runRef.current?.answer?.(item.requestId, text);
+    }} />
+  );
 
   // Rough progress for the current request, from its plan: done steps count fully, the active one half.
   const plan = running ? items.find((i): i is Extract<Item, { kind: "plan" }> => i.kind === "plan" && i.id === `plan-${counter.current}`)?.plan : undefined;
@@ -624,7 +649,7 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
                       onSend={(text) => {
                         if (running || proposal || engine.active?.()) return;
                         setEditingId(null);
-                        startRun(text, undefined, false, undefined, replace ? item.text : undefined);
+                        startRun(text, undefined, false, undefined, replace ? item.text : undefined, undefined, replace ? item.scope ?? "work" : scope);
                       }} /> : (
                       <>
                         {item.text && <Message role="user"><p dir="auto"><BidiText text={item.text} /></p></Message>}
@@ -706,20 +731,7 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
                 );
               }
               case "question":
-                return (
-                  <QuestionCard
-                    key={item.id}
-                    t={t}
-                    question={item.question}
-                    options={item.options}
-                    answer={item.answer}
-                    disabled={!running}
-                    onAnswer={(text) => {
-                      setItems((prev) => prev.map((i) => (i.id === item.id && i.kind === "question" ? { ...i, answer: text } : i)));
-                      runRef.current?.answer?.(item.requestId, text);
-                    }}
-                  />
-                );
+                return questionInPanel && item.id === question.id ? null : showQuestion(item);
               case "suggestions":
                 return (
                   <div key={item.id} className={s.nextSteps}>
@@ -768,14 +780,14 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
         </div>
 
         <div className={s.footer}>
-          {proposal && <Button variant="secondary" icon="file" onClick={() => setReviewOpen(true)}>
+          {proposal && !(panel.open && panel.mode === "docked" && tab === "project") && <Button variant="secondary" icon="file" onClick={() => setReviewOpen(true)}>
             {toolsText.pending.replace("{count}", String(proposal.files.length))}
           </Button>}
           {quote && <div className={s.quotedDraft}>
             <div><strong>{toolsText.quoteLabel}</strong><p dir="auto">{quote}</p></div>
             <IconButton icon="close" size="sm" label={toolsText.removeQuote} onClick={() => setQuote(null)} />
           </div>}
-          {!running && <div>
+          {workMode && !running && (page || hasVariants) && <div>
             <Button variant="ghost" size="sm" onClick={() => {
               if (hasVariants) setVariantsOpen(true);
               else { setDraft((text) => text.startsWith(variantRequest(language)) ? text : variantRequest(language) + text); setFocusRequest((value) => value + 1); }
@@ -810,8 +822,11 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
               <Button variant="secondary" size="sm" icon="close" onClick={() => runRef.current?.stop()}>{t.work.stop}</Button>
             </div>
           )}
-          {!draft.trim() && <SmartActions t={t} language={language} files={files.files} onPick={(text) => { setDraft(text); setFocusRequest((x) => x + 1); }} />}
-          {pointed && (
+          <RequestMode language={language} scope={scope} onChange={setScope} folder={projectFolder}
+            onFolder={projectFolder && bridge.tasks ? () => { void bridge.tasks?.openFolder({ taskId }); } : undefined}
+            folderLabel={context.openFolder} />
+          {workMode && !draft.trim() && <SmartActions t={t} language={language} files={files.files} onPick={(text) => { setDraft(text); setFocusRequest((x) => x + 1); }} />}
+          {workMode && pointed && (
             <div className={s.queued}>
               <span className={s.pointChip}>
                 <Icon name="search" size={14} />
@@ -823,16 +838,16 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
           {queue.length > 0 && (
             <div className={s.queued}>
               {queue.map((q, i) => (
-                <span key={`${i}-${q}`} className={s.queuedChip}>
-                  <span dir="auto">{t.work.queued}: {q}</span>
-                  <IconButton icon="close" size="sm" label={`${t.work.removeQueued}: ${q}`} onClick={() => setQueue((list) => list.filter((_, j) => j !== i))} />
+                <span key={`${i}-${q.text}`} className={s.queuedChip}>
+                  <span dir="auto">{t.work.queued}: {q.text}</span>
+                  <IconButton icon="close" size="sm" label={`${t.work.removeQueued}: ${q.text}`} onClick={() => setQueue((list) => list.filter((_, j) => j !== i))} />
                 </span>
               ))}
             </div>
           )}
           <Composer
-            disabled={!!proposal || reviewOpen || (running && !!quote)}
-            onContextMenu={files.available ? (event) => openMenu(event, t.work.followUpPlaceholder, [
+            disabled={!!proposal || reviewOpen || (running && (!!quote || (workMode && (!!files.files.length || !!pointed))))}
+            onContextMenu={workMode && files.available && !running ? (event) => openMenu(event, t.work.followUpPlaceholder, [
               { label: t.attach, icon: "paperclip", onSelect: files.choose },
             ]) : undefined}
             onAttachmentContextMenu={(event, attachment) => openMenu(event, t.attachedFiles, [
@@ -846,20 +861,21 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
             sendLabel={t.send}
             attachLabel={t.attach}
             onSubmit={(text) => {
-              if (running) { setQueue((q) => [...q, text]); return; } // waits its turn
-              startRun(text, files.files, false, pointed ? { label: pointLabel, context: pointContext } : undefined, undefined, quote ?? undefined);
-              files.clear(); setPointed(null); setQuote(null);
+              if (running) { setQueue((q) => [...q, { text, scope }]); return; }
+              startRun(text, workMode ? files.files : undefined, false, workMode && pointed ? { label: pointLabel, context: pointContext } : undefined, undefined, quote ?? undefined);
+              if (workMode) { files.clear(); setPointed(null); }
+              setQuote(null);
             }}
-            onAttach={files.available ? files.choose : undefined}
-            onDropFiles={files.available ? files.drop : undefined}
-            onPasteImages={files.available ? files.paste : undefined}
-            extra={<CheckToggle t={t} on={check} onChange={setCheck} disabled={running || (reviewMode && !files.files.length)} />}
+            onAttach={workMode && files.available && !running ? files.choose : undefined}
+            onDropFiles={workMode && files.available && !running ? files.drop : undefined}
+            onPasteImages={workMode && files.available && !running ? files.paste : undefined}
+            extra={workMode && <CheckToggle t={t} on={check} onChange={setCheck} disabled={running || (reviewMode && !files.files.length)} />}
             options={bridge.agent && <>
-              <ReviewToggle language={language} on={reviewMode} onChange={setReviewMode} withFiles={!!files.files.length} disabled={running || !!proposal} />
-              <Button variant="ghost" size="sm" icon="file" onClick={() => void openBrief()}>{brief.enabled ? toolsText.briefIncluded : toolsText.brief}</Button>
+              {workMode && <ReviewToggle language={language} on={reviewMode} onChange={setReviewMode} withFiles={!!files.files.length} disabled={running || !!proposal} />}
+              {workMode && <Button variant="ghost" size="sm" icon="file" onClick={() => void openBrief()}>{brief.enabled ? toolsText.briefIncluded : toolsText.brief}</Button>}
               <Button variant="ghost" size="sm" icon="sidebarRight" onClick={() => { setTab("outline"); panel.onOpen(); }}>{toolsText.outline}</Button>
             </>}
-            attachments={files.chips}
+            attachments={workMode ? files.chips : []}
             onRemoveAttachment={files.remove}
             removeLabel={t.removeAttachment}
           />
@@ -882,6 +898,7 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
             value={tab}
             onChange={setTab}
             options={[
+              { value: "project", label: context.project },
               // No page to preview: no Preview tab, rather than an empty panel.
               ...(page && bridge.tasks ? [{ value: "preview" as const, label: t.work.tabPreview }] : []),
               { value: "files", label: language === "ar" ? "النتائج" : "Deliverables" },
@@ -894,7 +911,20 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, langu
           <IconButton icon="close" size="sm" label={t.layout.hidePanel} className={s.panelClose} onClick={panel.onClose} />
         </div>
         <div key={tab} className={`${s.panelBody} ${s.tabBody}`}>
-          {tab === "scratch" ? (
+          {tab === "project" ? (
+            <section className={s.projectOverview}>
+              <div className={s.projectFolder}>
+                <strong>{context.folder}</strong>
+                <FolderSummary language={language} folder={projectFolder}
+                  onClick={projectFolder && bridge.tasks ? () => { void bridge.tasks?.openFolder({ taskId }); } : undefined} label={context.openFolder} />
+              </div>
+              {questionInPanel && showQuestion(question)}
+              {proposal && <Button variant="primary" size="sm" icon="file" onClick={() => setReviewOpen(true)}>{context.ready}</Button>}
+              {fileCount > 0
+                ? <Button variant="secondary" size="sm" iconEnd="arrowRight" onClick={() => setTab("files")}>{context.deliverables}</Button>
+                : !questionInPanel && !proposal && <p>{running ? context.projectIntro : context.noFiles}</p>}
+            </section>
+          ) : tab === "scratch" ? (
             <Scratchpad taskId={taskId} language={language} onDraft={(note) => {
               setDraft((draft) => draft ? `${draft}\n\n${note}` : note);
               if (panel.mode === "overlay") panel.onClose();

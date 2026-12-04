@@ -18,7 +18,7 @@ export function electronEngine(agent: AgentBridge, taskId: string): DesktopEngin
   let live: AgentRun | null = null;
   let snapshot: RunSnapshot | null = null;
   return {
-    start(prompt, { language, folder, attachments, check, retry, editLast, review, quote, pointed, detail, folderName }) {
+    start(prompt, { language, folder, attachments, check, scope, retry, editLast, review, quote, pointed, detail, folderName }) {
       lastLanguage = language;
       const listeners = new Set<(e: AgentEvent) => void>();
       let runId: string | null = null;
@@ -47,7 +47,7 @@ export function electronEngine(agent: AgentBridge, taskId: string): DesktopEngin
         else if (rid === runId) deliver(e);
       });
 
-      agent.start({ taskId, prompt, language, folder, attachments, check, retry, editLast, review, quote, pointed, detail, folderName }).then((r) => {
+      agent.start({ taskId, prompt, language, folder, attachments, check, scope, retry, editLast, review, quote, pointed, detail, folderName }).then((r) => {
         runId = r.runId;
         for (const [rid, e] of early.splice(0)) if (rid === runId) deliver(e);
         queued.splice(0).forEach((fn) => fn());

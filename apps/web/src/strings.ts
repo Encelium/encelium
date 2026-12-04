@@ -7,69 +7,16 @@ export const STRINGS = {
   en: {
     dir: "ltr",
     nav: { features: "Features", how: "How it works", makes: "What it makes", faq: "FAQ", contact: "Contact", download: "Download", langName: "عربي" },
-    hero: {
-      kicker: "Free beta · Windows 10 & 11",
-      title: ["The agent that", "speaks human."],
-      sub: "Tell Encelium what you want, in your own words. It plans the work, asks before anything risky, checks its own result — and builds it right in front of you. Don't like it? Rewind.",
-      cta: "Download for Windows",
-      ctaNote: "Windows 10 & 11 · about 108 MB",
-      secondary: "See how it works",
-      trust: ["Free during beta", "We never train on your data", "English & العربية"],
-      examples: [
-        "Make me a one-page site for my bakery…",
-        "Rename my photos by date…",
-        "A small tool to track my expenses…",
-        "Tidy up my Downloads folder…",
-      ],
-      try: {
-        label: "Or try the feeling right here — no download",
-        ph: "Type anything — e.g. “a site for my shop”",
-        send: "Ask",
-        q: "Nice. What's it for?",
-        opts: ["A shop", "Something else"],
-        working: "Planning 3 steps, then building…",
-        done: "Done — here's your page, live. This taste was scripted; the real agent does the rest.",
-        demo: "Scripted demo",
-        again: "Try again",
-      },
-    },
-    steps: {
-      kicker: "How it works",
-      title: "Three moves. That's the whole manual.",
-      items: [
-        { t: "Say it in your own words", d: "No settings, no jargon. Type like you're texting a friend — Arabic or English." },
-        { t: "Watch it work", d: "It shows its plan, asks before anything risky, and checks its own result before showing you." },
-        { t: "Rewind anything", d: "Every change is saved. One click puts files back the way they were. You can't break anything." },
-      ],
-    },
-    showcase: {
-      kicker: "See it work",
-      title: "From one sentence to a finished page.",
-      captions: [
-        "It asks instead of guessing.",
-        "It shows the plan, then every step.",
-        "The result, live — with one-click rewind.",
-      ],
-    },
     features: {
       kicker: "Features",
       title: "Simple on the surface. Deep underneath.",
       items: [
-        { t: "You can't break anything", d: "Every file change is saved as a rewind point. One click puts things back. Undo a step, a task, or all of it." },
-        { t: "It asks first", d: "Green means safe. Yellow means it will ask you first, in plain words. Red means risky — and it explains why." },
+        { t: "Revisit earlier versions", d: "Use Rewind to inspect and restore file changes recorded by Encelium." },
+        { t: "Review changes before applying", d: "Turn on Review to see the proposed text edits and choose which ones to apply." },
         { t: "Point at what you mean", d: "See your page build live next to the chat. Click any part of it and say \"make this bigger\" — no technical words needed." },
         { t: "Start from a recipe", d: "Not sure what to ask? Pick a ready-made task — a shop page, a menu, tidy folders — fill in two blanks, press Start." },
         { t: "Your language, properly", d: "Arabic is not an afterthought. The whole app — chat, plans, previews — is truly right-to-left." },
         { t: "Free model included", d: "Use the included model free during beta, with a simple invite code. Prefer your own? Plug in your key in Settings." },
-      ],
-    },
-    ocean: {
-      big: "We never train on your data.",
-      sub: "Your chats and files stay on your computer. The agent works for you — not for our dataset.",
-      facts: [
-        { icon: "lock", t: "Chats and files stay on your PC" },
-        { icon: "rewind", t: "Rewind history is stored locally" },
-        { icon: "check", t: "Open source · MIT — look inside" },
       ],
     },
     gallery: {
@@ -83,19 +30,6 @@ export const STRINGS = {
         { t: "Tidy folders", d: "Files renamed and sorted by date and kind. Rewindable.", v: "files" },
         { t: "A small expense tool", d: "Type what you spend; it keeps the sheet and totals.", v: "table" },
         { t: "Study cards", d: "Paste your lesson; it turns it into question-and-answer cards.", v: "cards" },
-      ],
-    },
-    jargon: {
-      kicker: "The translation layer",
-      title: "Other tools speak machine. Encelium speaks you.",
-      lead: "The same moments, side by side. Same power — without the dictionary.",
-      them: "Elsewhere",
-      us: "In Encelium",
-      rows: [
-        { them: "“Set reasoning effort to high and mind your context window.”", us: "Just ask. It thinks as long as the task needs." },
-        { them: "“Configure MCP server endpoints and transports.”", us: "Connect your apps — one click each." },
-        { them: "“Approve pending tool call?”", us: "May I install a small helper? It only previews what we build." },
-        { them: "“Revert working tree to HEAD.”", us: "Rewind. Everything goes back." },
       ],
     },
     roadmap: {
@@ -168,7 +102,7 @@ export const STRINGS = {
       title: "Get Encelium",
       sub: "Free during beta. No account needed to start — an invite code unlocks the included model.",
       cta: "Download for Windows",
-      version: "v0.1.1 · beta",
+      version: "v{version} · beta · invite code required",
       note: "Windows 10 & 11 · about 108 MB · while we finish code signing, Windows may ask you to choose “More info → Run anyway”.",
       steps: [
         { t: "Download the installer", d: "One file, about 108 MB. No account, no forms." },
@@ -221,69 +155,16 @@ export const STRINGS = {
   ar: {
     dir: "rtl",
     nav: { features: "الميزات", how: "كيف يعمل", makes: "ما الذي يصنعه", faq: "أسئلة", contact: "تواصل", download: "تحميل", langName: "English" },
-    hero: {
-      kicker: "نسخة تجريبية مجانية · ويندوز 10 و11",
-      title: ["مساعدٌ", "يتحدّث لغتك."],
-      sub: "قل لإنسيليوم ما تريد بكلماتك. يضع الخطة، يستأذنك قبل أي إجراء حسّاس، يتحقّق من نتيجته — ثم ينفّذ كل شيء أمام عينيك. لم تعجبك النتيجة؟ ارجع خطوة للخلف.",
-      cta: "حمّله لويندوز",
-      ctaNote: "ويندوز 10 و11 · نحو 108 ميغابايت",
-      secondary: "شاهد كيف يعمل",
-      trust: ["مجاني خلال التجربة", "لا نتدرّب على بياناتك", "عربي وإنجليزي"],
-      examples: [
-        "اصنع لي موقعًا من صفحة واحدة لمخبزي…",
-        "أعد تسمية صوري حسب التاريخ…",
-        "أداة صغيرة لتتبّع مصاريفي…",
-        "رتّب مجلد التنزيلات…",
-      ],
-      try: {
-        label: "أو جرّب الإحساس هنا — بلا تحميل",
-        ph: "اكتب أي شيء — مثلًا «موقع لمتجري»",
-        send: "اسأل",
-        q: "جميل. ما الغرض منه؟",
-        opts: ["متجر", "شيء آخر"],
-        working: "أخطّط ٣ خطوات، ثم أبني…",
-        done: "تمّت — ها هي صفحتك مباشرة. هذه تجربة مُبرمجة؛ والمساعد الحقيقي يفعل الباقي.",
-        demo: "تجربة مُبرمجة",
-        again: "جرّب مرة أخرى",
-      },
-    },
-    steps: {
-      kicker: "كيف يعمل",
-      title: "ثلاث خطوات. هذا الدليل كاملًا.",
-      items: [
-        { t: "قلها بكلماتك", d: "بلا إعدادات ولا مصطلحات. اكتب كما لو كنت تراسل صديقًا — بالعربية أو الإنجليزية." },
-        { t: "شاهده يعمل", d: "يعرض خطته، يستأذنك قبل أي إجراء حسّاس، ويتحقّق من نتيجته قبل أن يعرضها عليك." },
-        { t: "ارجع بأي وقت", d: "كل تغيير يُحفظ. نقرة واحدة تعيد الملفات كما كانت. لا يمكنك تعطيل شيء." },
-      ],
-    },
-    showcase: {
-      kicker: "شاهده يعمل",
-      title: "من جملة واحدة إلى صفحة جاهزة.",
-      captions: [
-        "يسأل بدلًا من أن يخمّن.",
-        "يعرض الخطة، ثم كل خطوة.",
-        "النتيجة مباشرة — مع زر عودة بخطوة واحدة.",
-      ],
-    },
     features: {
       kicker: "الميزات",
       title: "بسيط من الخارج، عميق من الداخل.",
       items: [
-        { t: "لا يمكنك تعطيل شيء", d: "كل تعديل على ملف يُحفظ كنقطة عودة. نقرة واحدة تعيد الأمور كما كانت — خطوة، أو مهمة كاملة." },
-        { t: "يستأذنك أولًا", d: "الأخضر يعني آمن. الأصفر يعني أنه سيسألك أولًا بكلمات واضحة. الأحمر يعني خطرًا — ويشرح لك السبب." },
+        { t: "ارجع إلى الإصدارات السابقة", d: "استخدم التراجع للاطّلاع على تغييرات الملفات التي سجّلها إنسيليوم واستعادتها." },
+        { t: "راجع التغييرات قبل تطبيقها", d: "فعّل المراجعة للاطّلاع على التعديلات النصية المقترحة واختيار ما تريد تطبيقه." },
         { t: "أشِر إلى ما تقصده", d: "شاهد صفحتك تُبنى مباشرة بجوار المحادثة. انقر أي جزء منها وقل «كبّر هذا» — بلا أي مصطلحات." },
         { t: "ابدأ من وصفة", d: "لا تدري ماذا تطلب؟ اختر مهمة جاهزة — صفحة متجر، قائمة طعام، ترتيب ملفات — املأ فراغين واضغط ابدأ." },
         { t: "لغتك، كما يجب", d: "العربية ليست إضافة لاحقة. التطبيق كله — المحادثة والخطط والمعاينة — من اليمين إلى اليسار فعلًا." },
         { t: "نموذج مجاني مدمج", d: "استخدم النموذج المدمج مجانًا خلال التجربة برمز دعوة بسيط. وتفضّل نموذجك؟ أدخل مفتاحك من الإعدادات." },
-      ],
-    },
-    ocean: {
-      big: "لا نتدرّب على بياناتك أبدًا.",
-      sub: "محادثاتك وملفاتك تبقى على جهازك. المساعد يعمل لك — لا لقاعدة بياناتنا.",
-      facts: [
-        { icon: "lock", t: "المحادثات والملفات تبقى على جهازك" },
-        { icon: "rewind", t: "سجلّ العودة يُخزَّن محليًّا" },
-        { icon: "check", t: "مفتوح المصدر · MIT — انظر بنفسك" },
       ],
     },
     gallery: {
@@ -297,19 +178,6 @@ export const STRINGS = {
         { t: "مجلدات مرتبة", d: "ملفات يعاد تسميتها وترتيبها حسب التاريخ والنوع. مع إمكانية العودة.", v: "files" },
         { t: "أداة مصاريف صغيرة", d: "اكتب ما تنفقه؛ هو يحفظ الجدول ويجمع المجاميع.", v: "table" },
         { t: "بطاقات مراجعة", d: "الصق درسك؛ يحوّله إلى بطاقات سؤال وجواب.", v: "cards" },
-      ],
-    },
-    jargon: {
-      kicker: "طبقة الترجمة",
-      title: "الأدوات الأخرى تتحدّث لغة الآلة. إنسيليوم يتحدّث لغتك.",
-      lead: "نفس اللحظات، جنبًا إلى جنب. القوة نفسها — بلا قاموس.",
-      them: "في أماكن أخرى",
-      us: "في إنسيليوم",
-      rows: [
-        { them: "«اضبط مستوى التفكير وانتبه لنافذة السياق.»", us: "اطلب فقط. يفكّر بقدر ما تحتاجه المهمة." },
-        { them: "«اضبط نقاط اتصال خوادم MCP.»", us: "اربط تطبيقاتك — نقرة لكل واحد." },
-        { them: "«هل توافق على استدعاء الأداة؟»", us: "هل أثبّت أداة صغيرة؟ للتعرّف على ما نبنيه فقط." },
-        { them: "«أرجِع شجرة العمل إلى HEAD.»", us: "ارجع للخلف. يعود كل شيء كما كان." },
       ],
     },
     roadmap: {
@@ -382,7 +250,7 @@ export const STRINGS = {
       title: "احصل على إنسيليوم",
       sub: "مجاني خلال التجربة. لا تحتاج حسابًا للبدء — رمز الدعوة يفتح النموذج المدمج.",
       cta: "حمّله لويندوز",
-      version: "الإصدار 0.1.1 · تجريبي",
+      version: "الإصدار {version} · تجريبي · يلزم رمز دعوة",
       note: "ويندوز 10 و11 · نحو 108 ميغابايت · إلى أن نُكمل توقيع البرنامج، قد يطلب ويندوز اختيار «معلومات إضافية → تشغيل على أي حال».",
       steps: [
         { t: "حمّل المثبّت", d: "ملف واحد، نحو 108 ميغابايت. بلا حساب ولا نماذج." },

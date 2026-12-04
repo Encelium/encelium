@@ -146,7 +146,7 @@ export function Composer({
       />
       {options && <div className={s.options}>{options}</div>}
       <div className={s.bar}>
-        <IconButton icon="paperclip" label={attachLabel} onClick={onAttach} disabled={disabled} />
+        {onAttach && <IconButton icon="paperclip" label={attachLabel} onClick={onAttach} disabled={disabled} />}
         {folder && (() => {
           const content = (
             <>

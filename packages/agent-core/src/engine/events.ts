@@ -4,10 +4,11 @@
 export type StepStatus = "done" | "active" | "pending";
 export type RiskLevel = "safe" | "careful" | "risky";
 export type Language = "en" | "ar";
+export type RequestScope = "ask" | "work";
 
 export type AgentEvent =
   /** The desktop replaced the latest text request before running it again. */
-  | { type: "user-edited"; text: string }
+  | { type: "user-edited"; text: string; scope?: RequestScope }
   | { type: "review-ready"; count: number }
   /** What the agent is doing right now, in plain words ("Reading your files"). */
   | { type: "status"; phase: "thinking" | "working"; text: string }
@@ -61,6 +62,7 @@ export interface AgentEngine {
     attachments?: { path: string; name: string; size: number; kind: "image" | "file" }[];
     /** "Check the result": the agent tests its own work (default). Off: faster, fewer requests. */
     check?: boolean;
+    scope?: RequestScope;
     /** "Try again" after an error: the same request again, not a new message. */
     retry?: boolean;
     /** Replace the latest plain text request if its current text still matches. */

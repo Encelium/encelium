@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { STRINGS, type Lang } from "./strings.ts";
-import { Bonus, Compare, Download, Faq, Features, Footer, Gallery, Hero, Jargon, Nav, Ocean, Roadmap, Showcase, Steps } from "./sections.tsx";
+import { Bonus, Compare, Download, Faq, Features, Footer, Gallery, Nav, Roadmap } from "./sections.tsx";
+import { ProductHero, ReceiptWalkthrough } from "./ProductStory.tsx";
 
 type Phase = "idle" | "out" | "in";
 type Theme = "light" | "dark";
@@ -21,7 +22,7 @@ export function App() {
   useEffect(() => {
     document.documentElement.lang = lang;
     document.documentElement.dir = t.dir;
-    document.title = lang === "ar" ? "إنسيليوم — مساعد يتحدّث لغتك" : "Encelium — The agent that speaks human";
+    document.title = lang === "ar" ? "إنسيليوم — مساعد لإنجاز أعمالك على ويندوز" : "Encelium — Your AI workspace for Windows";
     localStorage.setItem("encelium-lang", lang);
   }, [lang, t.dir]);
 
@@ -46,18 +47,15 @@ export function App() {
     <div className={phase !== "idle" ? `lang-${phase}` : undefined}>
       <Nav t={t} lang={lang} onLang={switchLang} theme={theme} onTheme={() => setTheme(theme === "dark" ? "light" : "dark")} />
       <main>
-        <Hero t={t} theme={theme} />
-        <Steps t={t} />
-        <Showcase t={t} />
-        <Gallery t={t} />
+        <ProductHero lang={lang} theme={theme} downloadLabel={t.download.cta} />
+        <ReceiptWalkthrough lang={lang} />
         <Features t={t} />
+        <Gallery t={t} />
+        <Download t={t} theme={theme} />
+        <Roadmap t={t} />
         <Compare t={t} />
         <Bonus t={t} />
-        <Jargon t={t} />
-        <Ocean t={t} />
-        <Roadmap t={t} />
         <Faq t={t} />
-        <Download t={t} theme={theme} />
       </main>
       <Footer t={t} />
     </div>

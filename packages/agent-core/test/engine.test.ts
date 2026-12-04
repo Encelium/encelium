@@ -34,6 +34,41 @@ async function setup() {
   return { dir, root, workspace: new Workspace(root), checkpoints: new Checkpoints(path.join(dir, "store")) };
 }
 
+test("question mode sends conversation text and ignores unsolicited tools", async () => {
+  const model = await scriptedModel([{
+    text: "Here’s an answer.",
+    calls: [{ name: "write_file", args: { path: "unexpected.txt", content: "unexpected" } }],
+  }]);
+  const { dir, root, workspace, checkpoints } = await setup();
+  try {
+    const run = new AgentSession("Can you clarify?", {
+      connection: { protocol: "openai", baseUrl: model.base, model: "mock" },
+      workspace,
+      checkpoints,
+      language: "en",
+      answerOnly: true,
+      history: [
+        { role: "user", content: "Please list my files." },
+        { role: "assistant", content: "", toolCalls: [{ id: "earlier", name: "list_files", arguments: "{}" }] },
+        { role: "tool", toolCallId: "earlier", content: "hidden-tool-result.txt" },
+        { role: "assistant", content: "I listed the files." },
+      ],
+    });
+    const events: AgentEvent[] = [];
+    run.onEvent((event) => events.push(event));
+    await run.finished;
+
+    assert.equal(model.requests.length, 1);
+    const [request] = model.requests;
+    assert.equal(request.tools?.length ?? 0, 0);
+    assert.doesNotMatch(JSON.stringify(request.messages), /tool_calls|hidden-tool-result\.txt/);
+    assert.match(JSON.stringify(request.messages), /I listed the files\./);
+    assert.equal(existsSync(path.join(root, "unexpected.txt")), false);
+    assert.equal(events.some((event) => ["permission", "activity", "checkpoint"].includes(event.type)), false);
+    assert.equal(events.at(-1)?.type, "done");
+  } finally { model.close(); await rm(dir, { recursive: true, force: true }); }
+});
+
 test("engine: plans, writes a file (with a Rewind point), asks before a command, runs it, finishes", async () => {
   const model = await scriptedModel([
     { text: "I'll make it.", calls: [
