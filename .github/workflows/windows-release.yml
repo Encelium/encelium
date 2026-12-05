@@ -47,3 +47,5 @@ jobs:
         run: npm test -w @encelium/agent-core
       - name: Compile the desktop renderer
         run: npm run build -w @encelium/desktop
+      - name: Bundle the Electron main process
+        run: npm run bundle -w @encelium/desktop
