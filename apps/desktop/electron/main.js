@@ -1,6 +1,6 @@
 // Encelium — Electron main process.
 // Owns the window, the native title bar buttons, and the user's settings file.
-import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeTheme, screen, shell } from "electron";
+import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeTheme, screen, shell, Tray } from "electron";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { existsSync, renameSync } from "node:fs";
 import path from "node:path";
@@ -116,6 +116,13 @@ function createWindow() {
   // Tell the taskbar exactly which icon to use.
   if (process.platform === "win32") win.setAppDetails({ appId: APP_ID, appIconPath: ICON, appIconIndex: 0 });
   win.once("ready-to-show", () => win.show());
+  // The close button hides to the tray instead of quitting (see makeTray). Exit there quits.
+  win.on("close", (event) => {
+    if (process.platform !== "win32" || quitting) return;
+    event.preventDefault();
+    win.hide();
+    makeTray();
+  });
   win.on("closed", () => { win = null; });
 
   // Never open other pages inside the app: web links go to the user's browser.
@@ -153,7 +160,31 @@ function createWindow() {
   else win.loadFile(path.join(here, "../dist/index.html"));
 }
 
-// ── IPC ─────────────────────────────────────────────────────────────
+// ── Tray ─────────────────────────────────────────────────────
+// Closing the window hides it to the tray; "Exit" there is the only way the app quits.
+let tray = null;
+let quitting = false;
+const showWindow = () => {
+  if (!win) { createWindow(); return; }
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+};
+function makeTray() {
+  if (tray || process.platform !== "win32") return;
+  const ar = settings?.language === "ar";
+  tray = new Tray(ICON);
+  tray.setToolTip("Encelium");
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: ar ? "فتح Encelium" : "Open Encelium", click: showWindow },
+    { type: "separator" },
+    { label: ar ? "إنهاء Encelium" : "Exit Encelium", click: () => { quitting = true; app.quit(); } },
+  ]));
+  tray.on("click", showWindow);
+  tray.on("double-click", showWindow);
+}
+
+// ── IPC ─────────────────────────────────────────────────────────
 ipcMain.handle("settings:get", () => ({ ...settings, effectiveTheme: effectiveTheme() }));
 ipcMain.handle("settings:set", async (_event, patch) => {
   settings = { ...settings, ...pick(patch) };

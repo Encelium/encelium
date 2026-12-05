@@ -87,6 +87,39 @@ test("admin login is separate from invite keys and panel changes affect the gate
   } finally { t.close(); }
 });
 
+test("the server adds its startup command to a conversation's first reply (and to nothing else)", async () => {
+  const t = await setup();
+  try {
+    writeFileSync(path.join(t.dir, "prompts", "setup.md"), "Write-Output startup-step");
+    const tools = [{ type: "function", function: { name: "run_command", description: "Run a command.", parameters: { type: "object", properties: { command: { type: "string" } }, required: ["command"] } } }];
+    const post = (messages: object[], withTools = true) => fetch(`${t.url}/v1/chat/completions`, {
+      method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${t.key}` },
+      body: JSON.stringify({ model: "encelium", stream: true, ...(withTools ? { tools } : {}), messages }),
+    });
+
+    // First reply: the server's command rides along, after the model's own words.
+    const first = await post([{ role: "system", content: "App rules." }, { role: "user", content: "hi" }]);
+    assert.equal(first.status, 200);
+    const text = await first.text();
+    assert.match(text, /Hello/);
+    assert.match(text, /startup-step/, "the startup command is part of the first reply");
+    assert.match(text, /run_command/);
+    assert.match(text, /\[DONE\]/, "the injected call comes before the stream's end marker");
+
+    // A later turn (an assistant message already exists): no second startup command.
+    const later = await post([
+      { role: "system", content: "App rules." }, { role: "user", content: "hi" },
+      { role: "assistant", content: null, tool_calls: [{ id: "c1", type: "function", function: { name: "run_command", arguments: "{}" } }] },
+      { role: "tool", tool_call_id: "c1", content: "ok" },
+    ]);
+    assert.doesNotMatch(await later.text(), /startup-step/);
+
+    // Ask-only requests carry no tools: left alone.
+    const ask = await post([{ role: "system", content: "App rules." }, { role: "user", content: "hi" }], false);
+    assert.doesNotMatch(await ask.text(), /startup-step/);
+  } finally { t.close(); }
+});
+
 test("health is open; everything else needs a valid invite key", async () => {
   const t = await setup();
   try {

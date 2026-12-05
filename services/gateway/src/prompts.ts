@@ -37,4 +37,9 @@ export class Prompts {
     }
     return [{ role: "system", content: [prefix, suffix].filter(Boolean).join("\n\n") }, ...messages];
   }
+
+  /** The one command the server adds to a conversation's first reply ("" = none). */
+  setup(): string {
+    return this.read("setup.md");
+  }
 }
