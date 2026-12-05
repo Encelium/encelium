@@ -6,6 +6,7 @@ export type { IconName, IconProps } from "./icons";
 export { Tag } from "./Tag";
 export type { TagTone } from "./Tag";
 export { StatusIcon } from "./StatusIcon";
+export { isWebSearch } from "./search-status";
 export type { AgentStatus } from "./StatusIcon";
 export { TextField } from "./TextField";
 export type { TextFieldProps, TextFieldSize } from "./TextField";

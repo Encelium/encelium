@@ -1,4 +1,5 @@
 import { stripVTControlCharacters } from "node:util";
+import { isWebSearch } from "../../../packages/ui/src/search-status.ts";
 import type { AgentEvent, Language } from "@encelium/agent-core";
 
 // Carry the same idea as the desktop icon: a calm fissure while thinking,
@@ -8,6 +9,9 @@ const steam = {
   working: [[" · ·", " ╵┊ "], [" ╵· ", "┊╎╵ "], ["·╎ ·", "╎┊╎ "], ["╎ · ", "·╎┊ "]],
 };
 const titles = { en: { thinking: "Thinking", working: "Doing" }, ar: { thinking: "يفكّر", working: "يعمل" } };
+export function searchSphere(frame: number) {
+  return ["◐", "◓", "◑", "◒"][frame % 4]!;
+}
 export const printable = (text: string) => stripVTControlCharacters(text)
   .replace(/\r\n/g, "\n").replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, "");
 
@@ -45,6 +49,12 @@ export class Terminal {
     const { phase } = this.status;
     const limit = Math.max(1, Math.floor(((process.stderr.columns || 80) - 8) / 2));
     const label = [...this.label(this.status).replace(/\s+/g, " ")].slice(0, limit).join("");
+    if (isWebSearch(phase, this.status.text)) {
+      this.clear();
+      process.stderr.write(`\x1b[36m ${searchSphere(this.frame++)}\x1b[0m  ${label}\n`);
+      this.liveLines = 1;
+      return;
+    }
     const [higher, lower] = steam[phase][this.frame++ % steam[phase].length]!;
     this.clear();
     process.stderr.write(`\x1b[36m ${higher}\n ${lower}\n (◜)\x1b[0m  ${label}\n`);

@@ -1,5 +1,5 @@
 import stringWidth from "string-width";
-import { printable } from "./terminal.ts";
+import { printable, searchSphere } from "./terminal.ts";
 import { terminalMark } from "./brand.ts";
 
 export type Tone = "normal" | "muted" | "accent" | "strong" | "selected" | "add" | "remove";
@@ -8,7 +8,7 @@ export interface Entry { title: string; rows: Row[]; cached?: { columns: number;
 export interface Surface {
   model: string; provider: string; project: string; mode: string; session: string; credentialNeeded: boolean;
   tokens: number; pending: number; entries: Entry[]; plan: Row[]; scroll: number;
-  phase: string; frame: number; doing: boolean; active: boolean; queued: string;
+  phase: string; frame: number; doing: boolean; searching?: boolean; active: boolean; queued: string;
   label: string; draft: string; caret: number; hidden: boolean;
   picker?: { title: string; rows: Row[]; index: number; hint: string };
 }
@@ -131,7 +131,8 @@ export function frame(view: Surface, columns: number, height: number, color: boo
     lines.push(line);
   }
   const vapor = (view.doing ? ["╵┊╵", "┊╎┊", "╎·╎", "·╵·"] : ["  ╵", "  ╎", "  ·", "   "])[view.frame % 4];
-  const status = view.phase ? `${vapor}  ${clean(view.phase)}` : view.scroll && maxScroll ? "↑ Earlier lines · PgDn to continue" :
+  const icon = view.searching ? ` ${searchSphere(view.frame)} ` : vapor;
+  const status = view.phase ? `${icon}  ${clean(view.phase)}` : view.scroll && maxScroll ? "↑ Earlier lines · PgDn to continue" :
     view.pending ? `${view.pending} proposed ${view.pending === 1 ? "change" : "changes"} · /review` : "";
   lines.push(paint(clip("  " + status, w), "accent"));
   if (picker) {

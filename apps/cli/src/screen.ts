@@ -1,5 +1,6 @@
 import { emitKeypressEvents, type Key } from "node:readline";
 import { PassThrough } from "node:stream";
+import { isWebSearch } from "../../../packages/ui/src/search-status.ts";
 import type { AgentEvent, Language, ProposedFile } from "@encelium/agent-core";
 import { changeLines } from "./project.ts";
 import { characters, frame, type Entry, type Row, type Surface } from "./layout.ts";
@@ -145,9 +146,10 @@ export class WorkspaceScreen extends Terminal {
         if (doing) this.workUntil = Date.now() + 340;
         this.view.phase = label;
         this.view.doing = doing;
+        this.view.searching = isWebSearch(event.phase, event.text);
         if (this.color) this.motion ??= setInterval(() => {
           if (this.laterPhase && Date.now() >= this.workUntil) {
-            this.view.phase = this.laterPhase; this.view.doing = false; this.laterPhase = "";
+            this.view.phase = this.laterPhase; this.view.doing = false; this.view.searching = false; this.laterPhase = "";
           }
           this.view.frame++; this.schedule();
         }, 160);

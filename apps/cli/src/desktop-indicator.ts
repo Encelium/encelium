@@ -7,12 +7,13 @@ import { fileURLToPath } from "node:url";
 export class DesktopIndicator {
   private helper?: ChildProcess;
   private idleTimeout?: ReturnType<typeof setTimeout>;
-  private busy = false;
+  private state: "idle" | "working" | "searching" = "idle";
   private unavailable = false;
 
-  setWorking = (busy: boolean) => {
-    if (this.busy === busy || this.unavailable) return;
-    this.busy = busy;
+  setWorking = (busy: boolean, searching = false) => {
+    const state = busy ? (searching ? "searching" : "working") : "idle";
+    if (this.state === state || this.unavailable) return;
+    this.state = state;
     clearTimeout(this.idleTimeout);
     if (busy && !this.helper) {
       try {
@@ -27,7 +28,7 @@ export class DesktopIndicator {
         const ended = () => {
           if (this.helper !== child) return;
           this.helper = undefined;
-          this.busy = false;
+          this.state = "idle";
         };
         child.once("error", ended);
         child.once("exit", ended);
@@ -37,13 +38,13 @@ export class DesktopIndicator {
         return;
       }
     }
-    if (this.helper?.connected) this.helper.send(busy ? "working" : "idle", () => {});
+    if (this.helper?.connected) this.helper.send(state, () => {});
     if (!busy && this.helper) this.idleTimeout = setTimeout(() => this.close(), 10_000).unref();
   };
 
   close() {
     clearTimeout(this.idleTimeout);
-    this.busy = false;
+    this.state = "idle";
     if (this.helper?.connected) this.helper.disconnect();
     this.helper = undefined;
   }

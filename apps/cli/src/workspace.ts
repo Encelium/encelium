@@ -107,7 +107,7 @@ function lineEditor(terminal: Terminal, signal: AbortSignal) {
 export async function enterWorkspace(options: {
   terminal: Terminal; signal: AbortSignal; language: Language; connection: ModelConnection;
   scope?: RequestScope; folder?: string; session?: string; initial: string; fullscreen: boolean;
-  desktopActivity?: (working: boolean) => void;
+  desktopActivity?: (working: boolean, searching?: boolean) => void;
 }) {
   const { signal, language } = options;
   let connection = options.connection;

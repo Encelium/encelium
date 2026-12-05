@@ -1,5 +1,6 @@
 import { AgentSession, Checkpoints, FileReview, Workspace, splitNextLine,
   type Language, type ModelConnection } from "@encelium/agent-core";
+import { isWebSearch } from "../../../packages/ui/src/search-status.ts";
 import { requireModel } from "./model.ts";
 import { announceReview } from "./project.ts";
 import type { SavedSession } from "./session.ts";
@@ -18,7 +19,7 @@ export async function runRequest({ state, connection, language, prompt, terminal
   ask?: Prompt;
   usage: Usage;
   save: () => Promise<void>;
-  desktopActivity?: (working: boolean) => void;
+  desktopActivity?: (working: boolean, searching?: boolean) => void;
 }) {
   if (state.pending.length) {
     announceReview(state, terminal);
@@ -44,7 +45,7 @@ export async function runRequest({ state, connection, language, prompt, terminal
   run.onEvent((event) => {
     terminal.event(event);
     switch (event.type) {
-      case "status": if (!signal.aborted) desktopActivity?.(true); break;
+      case "status": if (!signal.aborted) desktopActivity?.(true, isWebSearch(event.phase, event.text)); break;
       case "message-delta":
         messages.set(event.id, (messages.get(event.id) ?? "") + event.text);
         break;

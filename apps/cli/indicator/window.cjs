@@ -13,6 +13,7 @@ app.on("quit", () => {
 let window;
 let ready = false;
 let working = false;
+let searching = false;
 let ending = false;
 function position() {
   const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
@@ -20,13 +21,18 @@ function position() {
 }
 function update() {
   if (!ready || ending) return;
+  window.webContents.send("indicator:searching", searching);
   if (working && !window.isVisible()) {
     position();
     window.showInactive();
   } else if (!working && window.isVisible()) window.hide();
 }
 
-process.on("message", state => { working = state === "working"; update(); });
+process.on("message", state => {
+  searching = state === "searching";
+  working = searching || state === "working";
+  update();
+});
 process.once("disconnect", () => { ending = true; app.quit(); });
 app.whenReady().then(async () => {
   if (ending) { app.quit(); return; }
@@ -35,7 +41,7 @@ app.whenReady().then(async () => {
     width: 68, height: 68, title: "Encelium CLI activity", show: false, frame: false,
     backgroundColor: "#00000000", transparent: true, hasShadow: false, resizable: false,
     focusable: false, skipTaskbar: true, alwaysOnTop: true, fullscreenable: false,
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+    webPreferences: { preload: path.join(__dirname, "preload.cjs"), sandbox: true, contextIsolation: true, nodeIntegration: false },
   });
   window.setIgnoreMouseEvents(true);
   window.setMenu(null);

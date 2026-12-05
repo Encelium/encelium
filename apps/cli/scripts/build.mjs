@@ -18,3 +18,4 @@ await buildView({
   build: { outDir: fileURLToPath(new URL("../dist/indicator", import.meta.url)), emptyOutDir: true },
 });
 await copyFile(new URL("../indicator/window.cjs", import.meta.url), new URL("../dist/indicator/window.cjs", import.meta.url));
+await copyFile(new URL("../indicator/preload.cjs", import.meta.url), new URL("../dist/indicator/preload.cjs", import.meta.url));

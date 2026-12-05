@@ -3,10 +3,13 @@ body { margin: 0; height: 100vh; display: grid; place-items: center; overflow: h
   box-sizing: border-box;
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 54px;
+  height: 54px;
   border: 1px solid var(--color-border-strong);
   border-radius: 50%;
   background: var(--color-bg);
   box-shadow: 0 2px 6px rgb(0 0 0 / 16%);
 }
+.working, [data-searching] .searching { display: grid; }
+.searching, [data-searching] .working { display: none; }
+[data-searching] #activity { width: 32px; height: 32px; }

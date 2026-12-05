@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
-  BidiText, Button, Composer, Icon, IconButton, Markdown, Message, PermissionPrompt, PlanCard, Segmented, StatusIcon, Toast,
+  BidiText, Button, Composer, Icon, IconButton, isWebSearch, Markdown, Message, PermissionPrompt, PlanCard, Segmented, StatusIcon, Toast,
   type RewindItem,
 } from "@encelium/ui";
 import { bridge, type Attachment, type Language, type ProjectBrief, type ReviewProposal, type StoredEvent } from "./bridge";
@@ -795,7 +795,7 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, initi
           </div>}
           {status && !quietStatus && (
             <div className={s.status} role="status">
-              <StatusIcon status={status.phase} label={status.text} size={20} />
+              <StatusIcon status={isWebSearch(status.phase, status.text) ? "searching" : status.phase} label={status.text} size={20} />
               <span dir="auto">{status.text}</span>
             </div>
           )}
