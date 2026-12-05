@@ -20,7 +20,7 @@ code, kbd, pre, samp { font-family: var(--font-mono); }
 a { color: var(--color-accent); text-decoration: none; }
 a:hover { color: var(--color-accent-hover); }
 
-::selection { background: var(--color-accent-soft); color: var(--color-text); }
+::selection { background: var(--color-selection-bg); color: var(--color-selection-text); }
 
 :focus-visible {
   outline: 2px solid var(--color-accent);

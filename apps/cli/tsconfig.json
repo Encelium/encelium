@@ -1,0 +1,4 @@
+{
+  "extends": "../../packages/agent-core/tsconfig.json",
+  "include": ["src"]
+}

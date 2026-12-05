@@ -36,9 +36,15 @@
   background: var(--color-surface-muted);
   border: 1px solid var(--color-border-strong); border-radius: 16px; box-shadow: var(--shadow-md);
 }
+.product-hero-shot { padding-block-start: 42px; min-width: 0; }
 .product-hero-shot img { box-shadow: 0 28px 80px -33px color-mix(in srgb, var(--color-primary) 58%, transparent); }
 .product-shot figcaption { margin-block-start: 12px; text-align: end; }
-.product-moon { position: absolute; z-index: -1; inset-block-start: -70px; inset-inline-end: -120px; opacity: .58; pointer-events: none; }
+.product-moon {
+  --moon-display-width: 128px;
+  --moon-display-height: auto;
+  position: absolute; inset-block-end: calc(100% - 42px); inset-inline-end: 12px; width: 128px;
+  opacity: .76; pointer-events: none;
+}
 .receipt-section { --site-max: 1250px; padding-block: clamp(52px, 6vw, 92px); scroll-margin-top: 76px; }
 .receipt-heading .h2 { max-width: 24ch; margin-block: 12px; text-wrap: balance; }
 .receipt-card {
@@ -77,11 +83,11 @@
   .product-hero-grid, .receipt-content { grid-template-columns: minmax(0, 1fr); }
   .product-hero-grid { gap: 38px; }
   .product-hero h1 { max-width: 16ch; }
-  .product-moon { inset-inline-end: -56px; }
+  .product-hero-shot { padding-block-start: 0; }
+  .product-moon { display: none; }
 }
 @media (max-width: 480px) {
   .product-hero h1 { font-size: clamp(36px, 10vw, 52px); }
-  .product-moon { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .receipt-content { animation: none; }

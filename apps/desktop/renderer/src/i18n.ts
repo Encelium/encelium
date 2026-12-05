@@ -45,7 +45,6 @@ const en = {
   recentEmpty: "Your tasks will appear here.",
   energy: "Today’s energy",
   energyCaption: "Refills at midnight",
-  connections: "Connections",
   settings: "Settings",
   privacy: "We never train on your data.",
   welcome: {
@@ -292,7 +291,6 @@ const ar: Strings = {
   recentEmpty: "ستظهر مهامك هنا.",
   energy: "طاقة اليوم",
   energyCaption: "تتجدد عند منتصف الليل",
-  connections: "الاتصالات",
   settings: "الإعدادات",
   privacy: "لا نستخدم بياناتك أبدًا لتدريب النموذج.",
   welcome: {

@@ -1,0 +1,41 @@
+name: macOS preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/macos-preview]
+permissions:
+  contents: read
+jobs:
+  universal:
+    runs-on: macos-15-intel
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Build desktop disk image
+        run: npm run dist:mac -w @encelium/desktop
+      - name: Verify and launch the packaged app
+        working-directory: apps/desktop/release
+        run: |
+          image=(Encelium-*-macOS-universal.dmg)
+          hdiutil verify "${image[0]}"
+          mount_dir=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount_dir" "${image[0]}"
+          trap 'hdiutil detach "$mount_dir"' EXIT
+          app="$mount_dir/Encelium.app"
+          codesign --verify --deep --strict "$app"
+          lipo "$app/Contents/MacOS/Encelium" -verify_arch arm64 x86_64
+          node ../scripts/smoke-mac.mjs "$app"
+          shasum -a 256 "${image[0]}" > "${image[0]}.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Encelium-macOS-universal
+          path: apps/desktop/release/Encelium-*-macOS-universal.dmg*
+          if-no-files-found: error
+          compression-level: 0

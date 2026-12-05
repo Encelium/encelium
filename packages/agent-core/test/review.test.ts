@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from "node
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { Checkpoints, FileReview } from "../src/index.ts";
+import { applyFileReview, Checkpoints, FileReview } from "../src/index.ts";
 import type { ToolContext } from "../src/engine/tools.ts";
 
 test("review drafts changes without writing them and reads the staged content", async (t) => {
@@ -42,4 +42,25 @@ test("review rejects parent paths and links to another folder", async (t) => {
   const { workspace } = new FileReview(root);
   await assert.rejects(workspace.resolve("../external/target.txt"));
   await assert.rejects(workspace.resolve("link/target.txt"));
+});
+
+test("applying a review keeps stale and unselected changes, and allows a reviewed inverse", async (t) => {
+  const fixture = await mkdtemp(path.join(tmpdir(), "encelium-apply-review-"));
+  t.after(() => rm(fixture, { recursive: true, force: true }));
+  const root = await realpath(fixture);
+  const target = path.join(root, "selected.txt");
+  await writeFile(target, "Old");
+  await writeFile(path.join(root, "stale.txt"), "Changed meanwhile");
+  const fresh = { path: "selected.txt", before: "Old", after: "New" };
+  const stale = { path: "stale.txt", before: "Old", after: "New" };
+  const unselected = { path: "later.txt", before: null, after: "Later" };
+  const result = await applyFileReview({ folder: root, root, files: [fresh, stale, unselected],
+    selected: [fresh.path, stale.path], label: "Review" });
+  assert.deepEqual(result.remaining, [stale, unselected]);
+  assert.deepEqual(result.skipped, [stale.path]);
+  assert.equal(await readFile(target, "utf8"), "New");
+  const inverse = await applyFileReview({ folder: root, root, files: [{ ...fresh, before: "New", after: "Old" }],
+    selected: [fresh.path], label: "Rewind" });
+  assert.equal(inverse.changes.length, 1);
+  assert.equal(await readFile(target, "utf8"), "Old");
 });

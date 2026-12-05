@@ -4,6 +4,7 @@ export { AgentSession, type SessionOptions } from "./engine/loop.ts";
 export { Checkpoints } from "./engine/checkpoints.ts";
 export { Workspace, OutsideWorkspaceError } from "./engine/workspace.ts";
 export { FileReview, ReviewWorkspace, readReviewText, type ProposedFile } from "./engine/review.ts";
+export { applyFileReview } from "./engine/apply-review.ts";
 export { riskOf } from "./engine/tools.ts";
 export { fallbackFolderName, suggestFolderName, toFolderName } from "./engine/naming.ts";
 export { cleanSuggestions, splitNextLine, suggestNext } from "./engine/suggest.ts";

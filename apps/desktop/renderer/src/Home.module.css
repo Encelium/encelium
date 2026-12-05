@@ -7,6 +7,7 @@
 }
 .main:dir(rtl) { background-image: radial-gradient(ellipse 500px 320px at 22% 12%, var(--desktop-wash), transparent); }
 .column {
+  container-type: inline-size;
   max-width: 760px;
   margin-inline: auto;
   display: flex;
@@ -14,12 +15,12 @@
   gap: var(--space-7);
 }
 
-/* The moon sits at the end side and its lower part tucks behind the message box. */
-.hero { position: relative; min-height: 132px; display: flex; align-items: flex-end; }
-.titles { position: relative; z-index: 1; display: flex; flex-direction: column; gap: var(--space-2); max-width: calc(100% - 230px); }
-.moon { position: absolute; inset-inline-end: -120px; bottom: -118px; z-index: 0; }
+/* Reserve the moon's column inside the hero, above the next action. */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 16px; min-height: 132px; }
+.titles { display: flex; flex-direction: column; gap: var(--space-2); }
+.moon { --moon-display-width: clamp(148px, 27cqw, 206px); --moon-display-height: auto; margin-block-start: -32px; }
 .composer { position: relative; z-index: 1; }
-@media (max-width: 700px) { .titles { max-width: none; } }
+@container (max-width: 480px) { .moon { display: none; } }
 .greeting { margin: 0; font-size: var(--text-lg); color: var(--color-text-muted); }
 .heading {
   margin: 0;

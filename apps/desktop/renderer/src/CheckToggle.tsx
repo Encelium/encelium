@@ -1,6 +1,6 @@
 import { Checkbox } from "@encelium/ui";
 import type { Strings } from "./i18n";
-import type { Language } from "./bridge";
+import { bridge, type Language } from "./bridge";
 import { projectToolsText } from "./projectToolsText";
 import { useRemembered } from "./useLayout";
 import s from "./CheckToggle.module.css";
@@ -15,6 +15,7 @@ export function ReviewToggle({ language, on, onChange, disabled, withFiles }: {
   language: Language; on: boolean; onChange: (on: boolean) => void; disabled?: boolean; withFiles?: boolean;
 }) {
   const t = projectToolsText(language);
+  if (bridge.platform === "darwin") return <Checkbox className={s.toggle} checked disabled title={t.reviewHelp}>{t.reviewMode}</Checkbox>;
   return <Checkbox className={s.toggle} checked={on && !withFiles} disabled={disabled || withFiles}
     title={withFiles ? t.reviewAttachments : t.reviewHelp}
     onChange={(event) => onChange(event.currentTarget.checked)}>{t.reviewMode}</Checkbox>;

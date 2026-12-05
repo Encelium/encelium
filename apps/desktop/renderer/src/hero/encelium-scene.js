@@ -25,7 +25,8 @@ class EnceliumScene {
     this.o = o = Object.assign({ plates: 110, tilt: 40, jets: 11, speed: 95, rate: 3, active: true, seed: 7 }, o);
     const dpr = this.dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     cv.width = Math.round(o.w * dpr); cv.height = Math.round(o.h * dpr);
-    cv.style.width = o.w + 'px'; cv.style.height = o.h + 'px';
+    cv.style.width = `var(--moon-display-width, ${o.w}px)`;
+    cv.style.height = `var(--moon-display-height, ${o.h}px)`;
     this.ctx = cv.getContext('2d');
     this.dark = o.theme !== 'light';
     const a = o.tilt * Math.PI / 180;

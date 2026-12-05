@@ -23,6 +23,8 @@
   --color-accent-hover: #0C5D77;
   --color-accent-soft: #DDF0F6;   /* Plume mist — icon tiles, selected states */
   --color-on-accent: #FFFFFF;
+  --color-selection-bg: #B8E5F5;
+  --color-selection-text: #0B1620;
 
   --color-primary: #0B1620;       /* solid dark button (New task, Install it) */
   --color-on-primary: #F4F7FA;
@@ -108,6 +110,8 @@
   --color-accent-hover: #B5DAE6;
   --color-accent-soft: #1E2B31;   /* Ice depth */
   --color-on-accent: #0F1317;
+  --color-selection-bg: #A8DBEE;
+  --color-selection-text: #0B1620;
 
   --color-primary: #E9EDF0;
   --color-on-primary: #0F1317;
