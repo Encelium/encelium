@@ -12,8 +12,10 @@ on:
         type: string
         required: false
 
+# contents:write is needed only by the final step, which attaches the built installer to
+# the release from the runner. The workflow runs on version tags and maintainer dispatch.
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -82,3 +84,16 @@ jobs:
             apps/desktop/release/Encelium-Setup-*.exe.sha256
           if-no-files-found: error
           compression-level: 0
+      # The release gets the exact file the runner built — it never passes through a
+      # maintainer's machine. (SignPath later signs this artifact; the signed copy
+      # replaces this one on the release.)
+      - name: Attach the installer to the release
+        if: inputs.release_tag != '' || github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag || github.ref_name }}
+        run: |
+          gh release view "$env:TAG" 2>$null
+          if ($LASTEXITCODE -ne 0) { gh release create "$env:TAG" --draft --verify-tag --title "Encelium $env:TAG beta" }
+          gh release upload "$env:TAG" (Get-ChildItem "apps/desktop/release/Encelium-Setup-*.exe").FullName (Get-ChildItem "apps/desktop/release/Encelium-Setup-*.exe.sha256").FullName --clobber
