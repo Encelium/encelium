@@ -1,5 +1,5 @@
-name: Windows release checks
-run-name: Windows checks · ${{ inputs.release_tag || github.ref_name }}
+name: Windows release build
+run-name: Windows build · ${{ inputs.release_tag || github.ref_name }}
 
 on:
   push:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Existing version tag to verify, or leave empty to test the selected revision
+        description: Existing version tag to build, or leave empty to build the selected revision
         type: string
         required: false
 
@@ -16,9 +16,10 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  build:
+    name: Check, package and verify the Windows installer
     runs-on: windows-2022
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,14 +39,42 @@ jobs:
           if ($env:RELEASE_TAG -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$' -or $env:RELEASE_TAG -cne "v$version") {
             throw "Desktop version $version does not match tag $env:RELEASE_TAG"
           }
-          Write-Host "Checking $env:RELEASE_TAG at $(git rev-parse HEAD)"
+          Write-Host "Building $env:RELEASE_TAG at $(git rev-parse HEAD)"
       - name: Install locked dependencies
         run: npm ci
       - name: Type-check all workspaces
         run: npm run typecheck
       - name: Run the full agent-core suite (including phase tests)
         run: npm test -w @encelium/agent-core
-      - name: Compile the desktop renderer
-        run: npm run build -w @encelium/desktop
-      - name: Bundle the Electron main process
-        run: npm run bundle -w @encelium/desktop
+      - name: Package the Windows installer (NSIS x64)
+        run: npm run dist -w @encelium/desktop
+      - name: Smoke-test the packaged app
+        shell: pwsh
+        env:
+          ENCELIUM_PROFILE_DIR: ${{ runner.temp }}\encelium-profile
+        run: |
+          $exe = "apps/desktop/release/win-unpacked/Encelium.exe"
+          if (-not (Test-Path $exe)) { throw "Packaged app not found: $exe" }
+          $proc = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 15
+          if ($proc.HasExited) { throw "The packaged app exited during startup (code $($proc.ExitCode))." }
+          Stop-Process -Id $proc.Id -Force
+          $proc.WaitForExit()
+      - name: Record the installer checksum
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem "apps/desktop/release/Encelium-Setup-*.exe" | Sort-Object Length -Descending | Select-Object -First 1
+          if (-not $installer) { throw "Installer not found in apps/desktop/release" }
+          if ($installer.Length -lt 50MB) { throw "Installer is suspiciously small: $($installer.Length) bytes" }
+          $hash = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLower()
+          "$hash  $($installer.Name)" | Out-File "$($installer.FullName).sha256" -Encoding ascii
+          Write-Host "$hash  $($installer.Name)"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Encelium-Setup-windows-x64
+          path: |
+            apps/desktop/release/Encelium-Setup-*.exe
+            apps/desktop/release/Encelium-Setup-*.exe.blockmap
+            apps/desktop/release/Encelium-Setup-*.exe.sha256
+          if-no-files-found: error
+          compression-level: 0
