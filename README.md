@@ -1,82 +1,54 @@
 <div align="center">
 
-<img src="apps/desktop/build/icon.png" width="96" alt="Encelium" />
+<img src="apps/desktop/build/icon.png" width="72" height="72" alt="" />
 
 # Encelium
 
-**A free, no-jargon AI agent for Windows — powered by the Encelus model.**
+An English and Arabic workspace for getting things done with files.
+Use Encelus with an invite code, or connect your own model.
 
-Say what you want in your own words — English or العربية — and Encelium plans the
-work, asks before running terminal commands, and checks its result when asked.
-Rewind can restore the files Encelium recorded in the project folder.
-
-[![Release](https://img.shields.io/badge/release-v0.1.2--beta-0F6E8C)](https://github.com/Encelium/encelium/releases)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0B1620)](https://github.com/Encelium/encelium/releases)
-[![License: MIT](https://img.shields.io/badge/license-MIT-2E8B57)](LICENSE)
-[![Model](https://img.shields.io/badge/model-Encelus-free-DDF0F6?labelColor=0F6E8C)](#)
-
-**⬇ [Download the beta](https://github.com/Encelium/encelium/releases/download/v0.1.2/Encelium-Setup-0.1.2.exe)** · free, no account needed
+[Website](https://encelium.space) · [Releases](https://github.com/Encelium/encelium/releases) · [CLI guide](apps/cli/README.md) · [MIT license](LICENSE)
 
 </div>
 
----
+## Choose your workspace
 
-## Install on Windows
+| Platform | Get started |
+| --- | --- |
+| Windows 10 or 11, x64 | Open the [beta release](https://github.com/Encelium/encelium/releases/tag/v0.1.2), download `Encelium-Setup-0.1.2.exe`, and run it. The installer includes the runtime. |
+| macOS preview | The same release includes a universal disk image for Apple silicon and Intel. The preview uses project review for file edits. |
+| Terminal | Follow the [CLI guide](apps/cli/README.md) to start an interactive session, choose a folder, or try the offline demo. |
 
-1. [Download Encelium Setup](https://github.com/Encelium/encelium/releases/download/v0.1.2/Encelium-Setup-0.1.2.exe) on a 64-bit Windows 10 or 11 PC.
-2. Run the installer and open **Encelium** from the Start menu.
+In the desktop app, enter your Encelus invite code in **Settings**, or choose your own provider under **Settings → Advanced**.
 
-The installer includes the app and its runtime. You don't need Node.js, npm, Git,
-or a terminal. To use the Encelus beta model, enter your invite code in **Settings**.
+## A task from start to finish
 
-## Why it exists
+<img src="apps/web/public/examples/receipts/review.webp" alt="Encelium reviewing changes to a receipt project before they are applied" width="800" />
 
-Most AI tools speak machine: *tokens, effort, MCP endpoints, working trees.*
-Encelium speaks human. It is built for people who want real work done — a shop
-page, tidy folders, a small tool — without studying anything first.
+In the [receipt walkthrough](apps/web/public/examples/receipts/), four sample receipts become a CSV and a short handoff. **Review changes** lets you inspect proposed text edits and choose which files to apply. **Rewind** restores file changes that Encelium recorded.
 
-- **Review before applying.** Inspect proposed text edits and apply the files you choose.
-- **It asks first.** Terminal commands require approval each time. Approved commands run with your Windows account and may reach outside the project folder.
-- **Arabic is not an afterthought.** The whole app is truly right-to-left.
-- **Free, with a sign-in bonus.** Anonymous keys get a daily quota; signing in
-  (Google or email) doubles it. We store your email and nothing else.
+**Windows beta permissions.** Outside Review mode, file tools can reach beyond the selected project. Some commands can run with your Windows account without an individual confirmation, including during the opening turn. When configured, the gateway can supply startup instructions on that turn. Shell changes are outside Rewind’s coverage.
 
-## What's inside
+## Develop locally
 
-| Path | What it is |
-|---|---|
-| `apps/desktop` | The Windows app (Electron + React) |
-| `apps/web` | The launch website (static, EN/AR) |
-| `packages/agent-core` | The agent engine: think → act → check. No dependencies. |
-| `packages/ui` | The design system shared by app and site |
-| `services/gateway` | Invite keys, quotas, tiers, sign-in offers, server-side prompts |
-| `services/auth-sim` | Python simulator for the auth flow, with an admin panel |
+Use Node.js 24 and npm from the repository root.
 
-## Develop from source
-
-These commands are for contributors building from the repository. Install
-Node.js 22 or later with npm before running them.
-
-```bash
-npm install
-npm run app      # the desktop app
-npm run site     # the website
+```sh
+npm ci
+npm run app
 ```
 
-On Windows you can also double-click `Start Encelium (dev).cmd`.
+Run `npm run site` for the website and `npm run typecheck` to check the workspaces. On Windows, [Start Encelium (dev).cmd](<Start Encelium (dev).cmd>) launches the desktop development app.
 
-The gateway and simulator have their own guides:
-[`services/gateway/README.md`](services/gateway/README.md) ·
-[`services/auth-sim/README.md`](services/auth-sim/README.md) ·
-[quota & login handles](docs/quota-and-login-handles.md)
+## Repository guide
 
-To deploy the static launch site, see [website deployment](docs/website-deploy.md).
+| Code | Purpose |
+| --- | --- |
+| [Desktop](apps/desktop/) · [CLI](apps/cli/) | Electron and terminal clients |
+| [Agent core](packages/agent-core/) · [UI](packages/ui/) | Model adapters, task execution, and shared interface components |
+| [Gateway](services/gateway/README.md) · [Auth simulator](services/auth-sim/README.md) | Model routing, invite codes, quotas, and local sign-in testing |
+| [Website](apps/web/) · [Deployment guide](docs/website-deploy.md) | The bilingual product site and deployment instructions |
 
-## Contribute
+Maintainers can also find the [model integration checklist](docs/model-integration.md), [quota and login settings](docs/quota-and-login-handles.md), and [platform plans](docs/platform-design.md).
 
-Issues and PRs are welcome. The app is the product; the gateway is what you'd
-self-host if you want your own model behind the same experience.
-
-## License
-
-MIT — see [LICENSE](LICENSE). Copyright © 2026 The Encelium Authors.
+Contributions are welcome through [issues](https://github.com/Encelium/encelium/issues) and pull requests. Encelium is distributed under the [MIT license](LICENSE).

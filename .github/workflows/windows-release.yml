@@ -1,0 +1,40 @@
+name: Windows release checks
+run-name: Windows checks · ${{ github.ref_name }}
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify release tag
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $version = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME -cne "v$version") {
+            throw "Desktop version $version does not match tag $env:GITHUB_REF_NAME"
+          }
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Type-check the desktop and shared packages
+        run: npm run typecheck -w @encelium/agent-core -w @encelium/ui -w @encelium/desktop
+      - name: Test project review and model adapters
+        working-directory: packages/agent-core
+        run: node --test test/review.test.ts test/providers.test.ts
+      - name: Compile the desktop renderer
+        run: npm run build -w @encelium/desktop
