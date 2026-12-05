@@ -46,8 +46,12 @@ jobs:
         run: npm run typecheck
       - name: Run the full agent-core suite (including phase tests)
         run: npm test -w @encelium/agent-core
+      # Not `npm run dist`: that script reuses the local Electron copy (electronDist),
+      # but GitHub's runner images set ELECTRON_SKIP_BINARY_DOWNLOAD=1, so there is no
+      # local copy on CI. Without the flag electron-builder fetches the official zip itself.
       - name: Package the Windows installer (NSIS x64)
-        run: npm run dist -w @encelium/desktop
+        working-directory: apps/desktop
+        run: npx vite build && node scripts/bundle-main.mjs && npx electron-builder --win --x64 --publish never
       - name: Smoke-test the packaged app
         shell: pwsh
         env:
