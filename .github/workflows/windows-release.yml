@@ -1,11 +1,16 @@
 name: Windows release checks
-run-name: Windows checks · ${{ github.ref_name }}
+run-name: Windows checks · ${{ inputs.release_tag || github.ref_name }}
 
 on:
   push:
     tags:
       - 'v[0-9]*'
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing desktop release tag to verify (for example v0.1.2)
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -17,18 +22,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.release_tag) || github.ref }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - name: Verify release tag
-        if: github.ref_type == 'tag'
         shell: pwsh
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
           $version = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version
-          if ($env:GITHUB_REF_NAME -cne "v$version") {
-            throw "Desktop version $version does not match tag $env:GITHUB_REF_NAME"
+          if ($env:RELEASE_TAG -cne "v$version") {
+            throw "Desktop version $version does not match tag $env:RELEASE_TAG"
           }
+          Write-Host "Checking $env:RELEASE_TAG at $(git rev-parse HEAD)"
       - name: Install locked dependencies
         run: npm ci
       - name: Type-check the desktop and shared packages
