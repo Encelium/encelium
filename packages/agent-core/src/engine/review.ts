@@ -53,7 +53,7 @@ export class FileReview {
 
   async run(name: string, args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
     const fail = (output: string) => ({ output, isError: true });
-    if (name === "update_plan") return runTool(name, args, ctx);
+    if (name === "update_plan" || name === "search_web") return runTool(name, args, ctx);
     if (!["list_files", "read_file", "write_file", "edit_file", "delete_file"].includes(name)) {
       return fail("Review changes only supports listing files and proposing text edits. Shell commands and moves cannot run in this mode.");
     }

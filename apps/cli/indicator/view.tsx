@@ -8,4 +8,4 @@ const theme = matchMedia("(prefers-color-scheme: dark)");
 function applyTheme() { document.documentElement.dataset.theme = theme.matches ? "dark" : "light"; }
 theme.addEventListener("change", applyTheme);
 applyTheme();
-createRoot(document.getElementById("activity")!).render(<StatusIcon status="working" size={35} label="Encelium is working" />);
+createRoot(document.getElementById("activity")!).render(<StatusIcon status="working" label="Encelium is working" />);

@@ -6,8 +6,14 @@ import type { ToolDefinition } from "../providers/types.ts";
 import type { FileChange, Language, RiskLevel, StepStatus } from "./events.ts";
 import type { Checkpoints } from "./checkpoints.ts";
 import type { Workspace } from "./workspace.ts";
+import { searchWeb } from "./web-search.ts";
 
 export const TOOLS: ToolDefinition[] = [
+  {
+    name: "search_web",
+    description: "Search the public web with Exa for current information or sources. Send only public search terms. Returns source URLs and excerpts.",
+    parameters: { type: "object", properties: { query: { type: "string", maxLength: 400 } }, required: ["query"] },
+  },
   {
     name: "ask_user",
     description: "Ask the person one short question when the request is vague or a key detail is missing (what it's for, who it's for, the style, the content), before doing the work. Give 2 to 4 short answers to click, the one you'd recommend first. The person can also type their own answer. Don't ask about things you can reasonably decide yourself.",
@@ -113,6 +119,7 @@ const L = {
 const fill = (s: string, v: Record<string, string>) => s.replace(/\{(\w+)\}/g, (_, k: string) => v[k] ?? "");
 
 export function workingText(lang: Language, tool: string, args: Record<string, unknown>) {
+  if (tool === "search_web") return lang === "ar" ? "أبحث في الويب" : "Searching the web";
   const t = (L[lang].working as Record<string, string>)[tool];
   return t ? fill(t, { path: String(args.path ?? args.from ?? "") || L[lang].aFile }) : L[lang].working.update_plan;
 }
@@ -209,6 +216,11 @@ export async function runTool(name: string, args: Record<string, unknown>, ctx: 
   const ws = ctx.workspace;
   const p = typeof args.path === "string" ? args.path : "";
   switch (name) {
+    case "search_web": {
+      const query = String(args.query);
+      const output = await searchWeb(query, ctx.signal);
+      return { output, activity: { text: ctx.language === "ar" ? "بحثتُ في الويب" : "Searched the web", details: query } };
+    }
     case "update_plan": {
       const steps = Array.isArray(args.steps) ? args.steps.filter((s): s is { label: string; status: StepStatus } =>
         !!s && typeof s.label === "string" && ["pending", "active", "done"].includes(s.status)) : [];
@@ -283,6 +295,7 @@ export async function runTool(name: string, args: Record<string, unknown>, ctx: 
 }
 
 export function failureActivity(lang: Language, tool: string, args: Record<string, unknown>) {
+  if (tool === "search_web") return { text: lang === "ar" ? "تعذّر البحث في الويب" : "Couldn't search the web" };
   const f = (L[lang].failed as Record<string, string>)[tool] ?? L[lang].failed.update_plan;
   return { text: fill(f, { path: String(args.path ?? args.from ?? "") || L[lang].aFile }) };
 }

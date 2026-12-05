@@ -49,7 +49,7 @@ test("CLI keeps stdout clear, resumes chats and stages project edits for review"
   try {
     const ask = await run(env, ["ask", "--session", "question", ...model, "Explain this"]);
     assert.deepEqual(ask, { code: 0, out: "Here is an answer.\n", err: "" });
-    assert.equal(requests[0].tools?.length ?? 0, 0);
+    assert.deepEqual(requests[0].tools.map(tool => tool.function.name), ["search_web"]);
     const reply = await run(env, ["ask", "--json", "--session", "question", ...model, "Can you expand?"]);
     assert.equal(reply.code, 0, reply.err);
     assert.ok(requests[1].messages.some((message) => message.content === "Explain this"));

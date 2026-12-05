@@ -15,7 +15,7 @@ export function StatusIcon({ status, label, size = 20 }: { status: AgentStatus; 
         <span className={s.jets}>
           <span className={s.base} />
           <span className={s.jet} style={{ insetInlineStart: "25%", animationDelay: "0s" }} />
-          <span className={s.jet} style={{ insetInlineStart: "45%", animationDelay: ".5s", height: ".72em" }} />
+          <span className={s.jet} style={{ insetInlineStart: "45%", animationDelay: ".5s", height: ".35em" }} />
           <span className={s.jet} style={{ insetInlineStart: "65%", animationDelay: "1s" }} />
           <span className={s.drop} style={{ insetInlineStart: "40%", ["--dx" as string]: "-.15em", animationDelay: ".3s" }} />
           <span className={s.drop} style={{ insetInlineStart: "55%", ["--dx" as string]: ".15em", animationDelay: ".9s" }} />

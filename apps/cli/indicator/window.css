@@ -3,8 +3,8 @@ body { margin: 0; height: 100vh; display: grid; place-items: center; overflow: h
   box-sizing: border-box;
   display: grid;
   place-items: center;
-  width: 54px;
-  height: 54px;
+  width: 32px;
+  height: 32px;
   border: 1px solid var(--color-border-strong);
   border-radius: 50%;
   background: var(--color-bg);

@@ -60,13 +60,40 @@ test("question mode sends conversation text and ignores unsolicited tools", asyn
 
     assert.equal(model.requests.length, 1);
     const [request] = model.requests;
-    assert.equal(request.tools?.length ?? 0, 0);
+    assert.deepEqual(request.tools.map((tool: { function: { name: string } }) => tool.function.name), ["search_web"]);
     assert.doesNotMatch(JSON.stringify(request.messages), /tool_calls|hidden-tool-result\.txt/);
     assert.match(JSON.stringify(request.messages), /I listed the files\./);
     assert.equal(existsSync(path.join(root, "unexpected.txt")), false);
     assert.equal(events.some((event) => ["permission", "activity", "checkpoint"].includes(event.type)), false);
     assert.equal(events.at(-1)?.type, "done");
   } finally { model.close(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test("a search-only turn carries the returned source into the next model request in Ask and project review", async (t) => {
+  const original = globalThis.fetch;
+  const source = "https://example.org/observations";
+  const search = { name: "search_web", args: { query: "Enceladus observations" } };
+  t.mock.method(globalThis, "fetch", async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    if (String(url) !== "https://mcp.exa.ai/mcp") return original(url, init);
+    const body = JSON.parse(String(init?.body));
+    assert.deepEqual(body.params.arguments, { query: search.args.query, numResults: 5 });
+    const result = { id: 1, result: { content: [{ type: "text", text: source }] } };
+    return new Response(`data: ${JSON.stringify(result)}\n\n`, { headers: { "Content-Type": "text/event-stream" } });
+  });
+  const { FileReview } = await import("../src/index.ts");
+  for (const answerOnly of [true, false]) {
+    const model = await scriptedModel([{ calls: [search] }, { text: "Found a source." }]);
+    const { dir, root, checkpoints, workspace } = await setup();
+    try {
+      const run = new AgentSession("Find current observations", {
+        connection: { protocol: "openai", baseUrl: model.base, model: "mock" },
+        answerOnly, review: answerOnly ? undefined : new FileReview(root), workspace, checkpoints, language: "en",
+      });
+      await run.finished;
+      assert.equal(model.requests.length, 2);
+      assert.ok(model.requests[1].messages.some((m: { role: string; content: string }) => m.role === "tool" && m.content === source));
+    } finally { model.close(); await rm(dir, { recursive: true, force: true }); }
+  }
 });
 
 test("engine: plans, writes a file (with a Rewind point), asks before a command, runs it, finishes", async () => {
