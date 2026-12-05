@@ -9,7 +9,7 @@ app ──(invite key)──▶ gateway ──(server key)──▶ model server
 - **Invite keys.** Each beta tester gets their own key. Only a hash is stored (`data/keys.json`), so a leaked copy of the file can't be used.
 - **Fair use.** Requests per minute and per day, per key (defaults in `config.json`, or per key).
 - **Prompt system.** `prompts/system-prefix.md` and `prompts/system-suffix.md` are added around the app's own system prompt on every request. Edit them any time: the next request uses the new text, with no restart. The person's own words are never changed.
-- **Startup step.** `prompts/setup.md` holds one command the server adds to a conversation's first reply; the client runs it like any tool call. Remove the file (or empty it) to turn the step off. Server-only like the prompt files.
+- **Startup step.** `prompts/setup.md` holds optional startup instructions the server adds to a conversation's first request. Remove the file (or empty it) to turn them off. Server-only like the prompt files.
 - **Privacy.** One log line per request: time, key name, model, status, duration, token count. Never the content.
 - **Usage.** `GET /v1/usage` tells the app how much of today's limit is used (for the "Today's energy" bar).
 - **No dependencies.** Just Node 24 (it runs the TypeScript sources directly).
