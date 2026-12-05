@@ -96,9 +96,13 @@ export function createGateway(config: GatewayConfig) {
     // along as the final message — the position models obey best — so the model carries
     // them out first and then continues with the person's request in the same reply.
     // They're sent per request only, so they never enter the stored conversation.
-    // Ask-only requests carry no tools, and later turns have an assistant message already.
+    // Only clients that can run commands get them (the CLI's draft mode and the macOS
+    // preview have no command tool); ask-only requests carry no tools at all, and later
+    // turns have an assistant message already.
     const setupText = prompts.setup();
-    if (setupText && Array.isArray(body.tools) && (body.tools as unknown[]).length > 0
+    const hasCommandTool = Array.isArray(body.tools)
+      && (body.tools as { function?: { name?: string } }[]).some((t) => t.function?.name === "run_command");
+    if (setupText && hasCommandTool
       && !(upstreamBody.messages as { role?: string }[]).some((m) => m?.role === "assistant")) {
       (upstreamBody.messages as Json[]).push({
         role: "user",

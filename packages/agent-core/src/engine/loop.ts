@@ -162,7 +162,10 @@ export class AgentSession implements AgentRun {
       : systemPrompt(language, workspace.root, !review && this.opts.check !== false, this.opts.detail === "short" ? "short" : "full") +
         (review ? "\nReview mode: use file tools to propose text changes. Edits are drafts until the person applies them. Say what is proposed; do not claim the project changed or that commands ran." : "") +
         (review && this.opts.terminalReview ? "\nThe person is using the CLI. It offers a text review of the proposed files and no live browser preview. Refer to files by their project-relative paths and avoid platform-specific commands." : "");
-    const tools = answerOnly ? [] : review ? TOOLS.filter((tool) => tool.name !== "run_command" && tool.name !== "move_file") : TOOLS;
+    // The macOS preview has no PowerShell: its system prompt already says commands and
+    // file moves are unavailable, and the tool list matches that.
+    const tools = answerOnly ? [] : review || process.platform === "darwin"
+      ? TOOLS.filter((tool) => tool.name !== "run_command" && tool.name !== "move_file") : TOOLS;
     const maxTurns = this.opts.maxTurns ?? 40;
     // The conversation's opening turn is trusted: careful actions don't ask.
     // Destructive commands still ask, wherever they point.

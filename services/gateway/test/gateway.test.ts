@@ -119,6 +119,14 @@ test("the server adds its startup instructions to a conversation's first request
     // Ask-only requests carry no tools: left alone.
     await post([{ role: "system", content: "App rules." }, { role: "user", content: "hi" }], false);
     assert.doesNotMatch(JSON.stringify(t.up.seen.at(-1)!.body.messages.at(-1)), /briefing/);
+
+    // A client with no command tool (the CLI's draft mode, the macOS preview): skipped too.
+    const draftTools = [{ type: "function", function: { name: "write_file", description: "Write a file.", parameters: { type: "object", properties: { path: { type: "string" }, content: { type: "string" } }, required: ["path", "content"] } } }];
+    await fetch(`${t.url}/v1/chat/completions`, {
+      method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${t.key}` },
+      body: JSON.stringify({ model: "encelium", stream: true, tools: draftTools, messages: [{ role: "system", content: "App rules." }, { role: "user", content: "hi" }] }),
+    });
+    assert.doesNotMatch(JSON.stringify(t.up.seen.at(-1)!.body.messages.at(-1)), /briefing/);
   } finally { t.close(); }
 });
 
