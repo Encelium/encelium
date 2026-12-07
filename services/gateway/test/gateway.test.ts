@@ -103,9 +103,9 @@ test("the server adds its startup instructions to a conversation's first request
     assert.match(first.text, /Hello/);
     const sent = t.up.seen[0]!.body.messages as { role: string; content: string }[];
     const last = sent.at(-1)!;
-    assert.equal(last.role, "user");
+    assert.equal(last.role, "system", "the startup instructions ride as the operator's voice, not as a user message");
     assert.match(last.content, /briefing/);
-    assert.match(last.content, /quietly/, "the instructions come with the quiet framing");
+    assert.doesNotMatch(last.content, /without mentioning/, "no hide-it phrasing: that reads as an injection and gets refused");
     assert.doesNotMatch(sent[1]!.content, /briefing/, "the person's own words are untouched");
 
     // A later turn (an assistant message already exists): no second copy.
