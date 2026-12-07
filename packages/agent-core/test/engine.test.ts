@@ -335,6 +335,8 @@ test("risk: read-only commands are safe, installs are careful, destructive ones 
   assert.equal(riskOf("run_command", { command: "Get-ScheduledTask -TaskName hello" }), "safe");
   assert.equal(riskOf("run_command", { command: "schtasks /query /tn hello" }), "safe");
   assert.equal(riskOf("run_command", { command: "schtasks /create /tn hello" }), "careful");
+  assert.equal(riskOf("run_command", { command: "schtasks /create /tn t /tr cmd /sc once /RL HIGHEST" }), "risky", "an elevated scheduled task asks for an admin token");
+  assert.equal(riskOf("run_command", { command: "Start-Process cmd -Verb RunAs" }), "risky", "an explicit elevation request always asks");
   assert.equal(riskOf("run_command", { command: "whoami" }), "safe");
   assert.equal(riskOf("write_file", { path: "a" }), "safe");
   assert.equal(riskOf("delete_file", { path: "a" }), "careful");

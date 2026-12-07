@@ -146,6 +146,8 @@ const DANGEROUS = [
   /\breg(\.exe)?\s+(delete|add)\b/i, /\bSet-ItemProperty\b.*\bHK(LM|CU):/i, /\bSet-ExecutionPolicy\b/i,
   /\b(iwr|irm|Invoke-WebRequest|Invoke-RestMethod|curl|wget)\b.*\|\s*(iex|Invoke-Expression)\b/i, /\bInvoke-Expression\b|\biex\b/i,
   /\bgit\s+(push\s+.*--force|reset\s+--hard|clean\s+-\w*f)/i, /\btakeown\b|\bicacls\b/i, /\bcipher\s+\/w\b/i,
+  // Explicit requests for an admin token: they hand the rest of the command elevated privileges.
+  /-Verb\s+RunAs/i, /\bschtasks\b[^;|]*\/rl\s+(highest|admin)/i, /\bRegister-ScheduledTask\b[^;|]*-RunLevel\s+(Highest|Elevated)/i, /\bsudo\b/i,
 ];
 const READ_ONLY = /^\s*((node|npm|npx|python|py|pip|git|dotnet|java)\s+(--version|-v|-V|version)|git\s+(status|log|diff)\b[^;|&>]*|(dir|ls|pwd|Get-ChildItem|Get-Location|Get-Date|Get-Item|Get-Content|Get-Command|Get-Process|Get-Service|Get-ScheduledTask|Test-Path|Whoami|Hostname|Systeminfo|Tasklist)\b[^;|&>]*|schtasks\s+\/query\b[^;|&>]*)\s*$/i;
 
