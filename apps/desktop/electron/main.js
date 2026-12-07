@@ -1,6 +1,7 @@
 // Encelium — Electron main process.
 // Owns the window, the native title bar buttons, and the user's settings file.
 import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeTheme, screen, shell, Tray } from "electron";
+import { spawn, spawnSync } from "node:child_process";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { existsSync, renameSync } from "node:fs";
 import path from "node:path";
@@ -225,9 +226,28 @@ ipcMain.handle("window:progress", (_event, state) => {
 ipcMain.handle("clipboard:write", (_event, text) => clipboard.writeText(String(text ?? "")));
 
 // ── App lifecycle ───────────────────────────────────────────────────
-if (!app.requestSingleInstanceLock()) {
-  app.quit();
-} else {
+// The installed Windows app offers admin rights once at its own launch — one consent
+// instead of UAC popups during work, and the person never has to remember to
+// right-click → Run as administrator. Declined or unavailable → standard rights.
+const isElevated = () => process.platform === "win32" && spawnSync("fltmc.exe", [], { windowsHide: true, stdio: "ignore" }).status === 0;
+const offerAdminRelaunch = process.platform === "win32" && app.isPackaged && !process.env.ENCELIUM_PROFILE_DIR && !isElevated();
+const requestElevation = () => new Promise((resolve) => {
+  const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+    `try { Start-Process -FilePath "${process.execPath}" -Verb RunAs -ErrorAction Stop } catch { exit 3 }`],
+    { windowsHide: true, stdio: "ignore" });
+  child.on("close", (code) => resolve(code === 0));
+  child.on("error", () => resolve(false));
+});
+
+void (async () => {
+  if (offerAdminRelaunch && await requestElevation()) return app.quit(); // the elevated copy is starting
+  // Take over the single-instance lock. The brief retries cover the window where a just-
+  // elevated copy is starting while this one is still shutting down.
+  for (let attempt = 0; ; attempt++) {
+    if (app.requestSingleInstanceLock()) break;
+    if (attempt >= 30) return app.quit();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
   app.on("second-instance", () => {
     if (!win) return;
     if (win.isMinimized()) win.restore();
@@ -250,4 +270,4 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
-}
+})();
