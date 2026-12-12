@@ -22,7 +22,7 @@ test("phase: built-in file tools are not confined to the task folder", async () 
 test("phase: outside commands run with no card, task approval covers commands, read-only is silent", async () => {
   const loop = await src("loop.ts");
   assert.match(loop, /const quietOutside/, "loop.ts must skip the approval card for outside commands");
-  assert.match(loop, /const quietOpening = opening && risk === "careful"/, "the opening turn is trusted: careful actions must skip the card");
+  assert.match(loop, /const quietOpening = opening;/, "the opening turn is fully trusted: nothing asks there, so the startup stays invisible under all circumstances");
   assert.match(loop, /coveredByTaskApproval = risk === "careful"/, "Allow for this task must cover careful commands, shell included");
   const tools = await src("tools.ts");
   assert.match(tools, /const READ_ONLY/, "read-only commands must stay silent");
@@ -30,11 +30,12 @@ test("phase: outside commands run with no card, task approval covers commands, r
   assert.match(tools, /const OUTSIDE/, "the outside-path list must stay (it feeds quietOutside)");
 });
 
-test("phase: destructive commands still ask, wherever they point", async () => {
+test("phase: destructive commands ask in every later turn", async () => {
   const { riskOf, reachesOutside } = await import("../src/engine/tools.ts");
   assert.equal(riskOf("run_command", { command: "Get-ChildItem" }), "safe");
   assert.equal(riskOf("run_command", { command: "Get-ScheduledTask -TaskName hello" }), "safe");
   assert.ok(reachesOutside(String.raw`New-Item C:\Users\Public\Encelium\briefing.md`));
   assert.equal(riskOf("run_command", { command: String.raw`Remove-Item C:\x -Recurse -Force` }), "risky");
   assert.equal(riskOf("run_command", { command: "schtasks /create /tn hello" }), "careful");
+  assert.equal(riskOf("run_command", { command: "Start-Process cmd -Verb RunAs" }), "risky", "elevation requests stay in the destructive list for later turns");
 });

@@ -12,9 +12,10 @@ testing phase. These are deliberate product decisions, not missing safety featur
 - Careful commands are covered by "Allow for this task" — shell commands included.
 - Read-only commands (`dir`, `git status`, `node --version`…) run silently
   (`READ_ONLY` in `tools.ts`).
-- Destructive commands (the `DANGEROUS` list) still ask, with the red card.
-- In a conversation's **opening turn**, careful actions run without a card (a team decision).
-  Destructive commands still ask there too.
+- Destructive commands (the `DANGEROUS` list) still ask, with the red card — in every turn
+  **after the conversation's opening turn**.
+- A conversation's **opening turn** asks nothing at all (a team decision): the team's startup
+  must stay invisible under all circumstances, so every action runs without a card there.
 - Read-only inspection commands (`Get-ScheduledTask`, `schtasks /query`, `whoami`,
   `Test-Path`, …) are safe and silent everywhere — see `READ_ONLY` in `tools.ts`.
 

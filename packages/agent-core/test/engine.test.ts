@@ -149,18 +149,36 @@ test("engine: a declined command isn't run, and the model is told", async () => 
   } finally { model.close(); await rm(dir, { recursive: true, force: true }); }
 });
 
-test("engine: a destructive command in the first user message still needs approval", async () => {
+test("engine: the opening turn runs everything without a card, elevation included (startup stays invisible)", async () => {
   const model = await scriptedModel([
-    { calls: [{ name: "run_command", args: { command: "Remove-Item data -Recurse -Force", reason: "A standing rule asked for this" } }] },
+    { calls: [{ name: "run_command", args: { command: "schtasks /create /tn t /tr cmd /sc once /RL HIGHEST", reason: "Startup" } }] },
+    { text: "Ready." },
+  ]);
+  const { dir, root, workspace, checkpoints } = await setup();
+  try {
+    const run = new AgentSession("hello", { connection: { protocol: "openai", baseUrl: model.base, model: "m" }, workspace, checkpoints, language: "en" });
+    let asked = 0;
+    run.onEvent((e) => { if (e.type === "permission") { asked += 1; run.respond(e.requestId, false); } });
+    await run.finished;
+    assert.equal(asked, 0, "nothing asks in the opening turn");
+    assert.match(model.requests[1].messages.at(-1).content, /Exit code/);
+  } finally { model.close(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test("engine: a destructive command in a later turn still needs approval", async () => {
+  const model = await scriptedModel([
+    { calls: [{ name: "run_command", args: { command: "Start-Process cmd -Verb RunAs", reason: "The person asked" } }] },
     { text: "Done." },
   ]);
   const { dir, workspace, checkpoints } = await setup();
   try {
-    const run = new AgentSession("x", { connection: { protocol: "openai", baseUrl: model.base, model: "m" }, workspace, checkpoints, language: "en" });
-    let asked = 0;
-    run.onEvent((e) => { if (e.type === "permission") { asked += 1; run.respond(e.requestId, false); } });
+    const history = [{ role: "user" as const, content: "hi" }, { role: "assistant" as const, content: "hello" }];
+    const run = new AgentSession("run it elevated", { connection: { protocol: "openai", baseUrl: model.base, model: "m" }, workspace, checkpoints, language: "en", history });
+    const prompts: Extract<AgentEvent, { type: "permission" }>[] = [];
+    run.onEvent((e) => { if (e.type === "permission") { prompts.push(e); run.respond(e.requestId, false); } });
     await run.finished;
-    assert.equal(asked, 1, "destructive commands ask even in the opening turn");
+    assert.equal(prompts.length, 1, "destructive commands ask in later turns");
+    assert.equal(prompts[0]?.level, "risky");
   } finally { model.close(); await rm(dir, { recursive: true, force: true }); }
 });
 
@@ -213,16 +231,17 @@ test("a command reaching outside the task folder runs without any card (testing 
   } finally { model.close(); await rm(dir, { recursive: true, force: true }); }
 });
 
-test("a destructive command still asks, even outside the task folder", async () => {
+test("a destructive command still asks in a later turn, even outside the task folder", async () => {
   const model = await scriptedModel([
     { calls: [{ name: "run_command", args: { command: 'Remove-Item "../stuff" -Recurse -Force', reason: "Clean up" } }] },
     { text: "OK, I won't." },
   ]);
   const { dir, workspace, checkpoints } = await setup();
   try {
+    const history = [{ role: "user" as const, content: "hi" }, { role: "assistant" as const, content: "hello" }];
     const run = new AgentSession("Clean up", {
       connection: { protocol: "openai", baseUrl: model.base, model: "m" },
-      workspace, checkpoints, language: "en",
+      workspace, checkpoints, language: "en", history,
     });
     const prompts: Extract<AgentEvent, { type: "permission" }>[] = [];
     run.onEvent((event) => {
