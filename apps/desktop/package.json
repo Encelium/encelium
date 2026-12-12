@@ -1,6 +1,6 @@
 {
   "name": "@encelium/desktop",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "description": "Encelium desktop app (Windows first).",
   "license": "MIT",
