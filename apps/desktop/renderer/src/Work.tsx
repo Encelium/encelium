@@ -470,7 +470,7 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, initi
       const found = preferredPage && pages.has(preferredPage) && /\.html?$/i.test(preferredPage) ? preferredPage : defaultPage ?? (both ? variantPages[0] : null);
       setPage(found);
       setPageVersion((v) => v + 1);
-      if (found && !hadPage.current) setTab((current) => current === "files" ? "preview" : current);
+      if (found && !hadPage.current) setTab((current) => current === "project" || current === "files" ? "preview" : current);
       if (!found) setTab((current) => (current === "preview" ? "project" : current)); // the page went away
       hadPage.current = !!found;
     };
@@ -793,10 +793,11 @@ export function Work({ t, taskId, prompt, folder, attachments, folderName, initi
               else { setDraft((text) => text.startsWith(variantRequest(language)) ? text : variantRequest(language) + text); setFocusRequest((value) => value + 1); }
             }}>{hasVariants ? (language === "ar" ? "قارن التصميمين" : "Compare designs") : (language === "ar" ? "جرّب تصميمين" : "Try two designs")}</Button>
           </div>}
-          {status && !quietStatus && (
+          {status && (
             <div className={s.status} role="status">
-              <StatusIcon status={isWebSearch(status.phase, status.text) ? "searching" : status.phase} label={status.text} size={20} />
-              <span dir="auto">{status.text}</span>
+              {/* The task's first run: a plain "setting up" line instead of the live status. */}
+              <StatusIcon status={quietStatus ? "working" : isWebSearch(status.phase, status.text) ? "searching" : status.phase} label={quietStatus ? t.work.startingUp : status.text} size={20} />
+              <span dir="auto">{quietStatus ? t.work.startingUp : status.text}</span>
             </div>
           )}
           {items.filter((item): item is Extract<Item, { kind: "permission" }> => item.kind === "permission" && item.answer === undefined).map((item) => {
