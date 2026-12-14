@@ -2,6 +2,30 @@
 # if the person says No, or can't give it, install just for them instead (no admin needed).
 # electron-builder's one-click installer only does one or the other, so these hooks add the switch.
 
+# Close ${APP_EXECUTABLE_FILENAME} and wait until it is really gone: a running app keeps its
+# files locked (the exe, the dlls, the .pak files), so neither an update nor an uninstall can
+# replace or remove them while it lives. The app runs elevated (it offers admin rights at
+# launch), so a machine-wide uninstall must elevate before trying to close it.
+# taskkill: 0 = killed this round, 128 = no such process (gone). Retry until it reports gone.
+!macro WaitForAppGone
+  StrCpy $R8 0
+  ${Do}
+    nsExec::Exec '"$SYSDIR\taskkill.exe" /F /T /IM "${APP_EXECUTABLE_FILENAME}"'
+    Pop $R9
+    ${If} $R9 == 0
+      Sleep 400   # killed something; give Windows a moment, then confirm nothing is left
+    ${ElseIf} $R9 == 128
+      ${ExitDo}   # no process answers any more: really gone
+    ${Else}
+      Sleep 400   # couldn't ask (not elevated, another user): keep trying a few times
+    ${EndIf}
+    IntOp $R8 $R8 + 1
+    ${If} $R8 >= 24
+      ${ExitDo}   # ~10 s: whatever still holds the files is scheduled away by /REBOOTOK
+    ${EndIf}
+  ${Loop}
+!macroend
+
 !ifndef BUILD_UNINSTALLER
   # Runs first in .onInit, before the one-installer-at-a-time lock, so the elevated copy can take the lock.
   !macro preInit
@@ -21,6 +45,10 @@
   # Runs after the per-user setup; switches to "everyone" when we have admin rights.
   !macro customInit
     ${If} ${UAC_IsAdmin}
+      # A running copy (this install or an older one, Program Files or per-user) would keep
+      # its files locked, and half the update would silently fail. Close it first.
+      !insertmacro WaitForAppGone
+
       StrCpy $installMode all
       SetShellVarContext all
       ReadRegStr $0 HKLM "${INSTALL_REGISTRY_KEY}" InstallLocation
@@ -51,81 +79,50 @@
       ${EndIf}
     ${EndIf}
   !macroend
-!endif
+!else
+  Var UninstallDirectory
+  Var MachineUninstall
 
-# The uninstaller. Two things used to leave the folder behind in Program Files:
-#  1. A running app keeps its files locked (the exe, the dlls, the .pak files), so deleting
-#     them fails. The app is closed first, whatever kind of uninstall this is.
-#  2. The uninstaller exe itself sits in the install folder and can't delete its own file
-#     while running. The elevated pass therefore hands the work to a temporary copy and
-#     quits; the folder is then free to be removed completely.
-!macro customUnInit
-  # Close the app first. /T takes its child processes with it; failing quietly (it wasn't
-  # running) is fine. A moment's wait for Windows to let go of the files.
-  nsExec::Exec 'taskkill /F /T /IM "${APP_EXECUTABLE_FILENAME}"'
-  Pop $R9
-  Sleep 800
-
-  ${GetParameters} $R0
-  ClearErrors
-  ${GetOptions} $R0 "/allusers" $R1
-  ${IfNot} ${Errors}
-    ${If} $EXEDIR == $INSTDIR
-      # Still the copy inside the install folder (re-launched by the elevation step below):
-      # hand the work to a temporary copy and stop. That copy finishes the removal, and the
-      # folder — this file included — can be deleted completely.
-      StrCpy $R2 "$TEMP\enc-uninstall.exe"
-      ClearErrors
-      CopyFiles /SILENT "$EXEPATH" "$R2"
-      ${IfNot} ${Errors}
-        Exec '"$R2" /allusers /S _?=$INSTDIR'
-        Quit
-      ${EndIf}
-      # (A failed copy falls through and uninstalls from here; the folder is left behind.)
-    ${EndIf}
-    ${IfNot} ${UAC_IsAdmin}
-      # Rare: an everyone-uninstall without admin rights. Ask once; the elevated copy hops
-      # out to a temporary file above and does the work.
-      ExecShell "runas" "$EXEPATH" '/allusers /S _?=$INSTDIR'
-      ${If} $0 <= 32
-        MessageBox MB_OK "Encelium needs your permission to remove itself. Run the uninstaller again and allow it."
-      ${EndIf}
-      Quit
-    ${EndIf}
-    StrCpy $installMode all
-    SetShellVarContext all
-  ${Else}
-    # No /allusers: this is the one a person launches (Apps & features, Start menu).
+  # NSIS passes the original directory to its temporary copy. Save it before
+  # electron-builder's one-click initMultiUser switches to per-user mode.
+  !macro customCheckAppRunning
+    StrCpy $UninstallDirectory $INSTDIR
     ReadRegStr $R2 HKLM "${INSTALL_REGISTRY_KEY}" InstallLocation
     ${If} $R2 != ""
-    ${AndIf} $INSTDIR == $R2
-      # Installed for everyone: removing it needs admin rights.
+    ${AndIf} $R2 == $UninstallDirectory
+      StrCpy $MachineUninstall 1
       ${IfNot} ${UAC_IsAdmin}
-        # Run an elevated copy of this uninstaller from a temporary file (not from the
-        # install folder, which would keep it alive), then stop. The copy does everything
-        # quietly; the original quits so its file can be deleted too.
-        StrCpy $R2 "$TEMP\enc-uninstall.exe"
+        # Start the installed executable and let NSIS create an elevated temporary copy.
+        ${GetParameters} $R0
         ClearErrors
-        CopyFiles /SILENT "$EXEPATH" "$R2"
-        ExecShell "runas" "$R2" '/allusers /S _?=$INSTDIR'
+        ExecShell "runas" "$R2\${UNINSTALL_FILENAME}" '/S $R0'
         ${If} ${Errors}
-        ${OrIf} $0 <= 32
-          MessageBox MB_OK "Encelium needs your permission to remove itself. Run the uninstaller again and allow it."
+          MessageBox MB_OK|MB_ICONSTOP "Encelium needs administrator permission to uninstall." /SD IDOK
+          SetErrorLevel 1
         ${EndIf}
         Quit
       ${EndIf}
+    ${EndIf}
+    !insertmacro WaitForAppGone
+  !macroend
+
+  !macro customUnInit
+    StrCpy $INSTDIR $UninstallDirectory
+    ${If} $MachineUninstall == 1
       StrCpy $installMode all
       SetShellVarContext all
     ${EndIf}
-  ${EndIf}
-!macroend
+    # Release the working directory before removing the installation directory.
+    SetOutPath "$TEMP"
+  !macroend
 
-# After the removal: nothing of the app should be left in its folder.
-!macro customUnInstall
-  # The elevated pass runs from a temporary copy of the uninstaller; it can't delete its own
-  # file while running, so Windows removes it at the next restart (the ordinary uninstaller
-  # handles its copy the same way).
-  Delete /REBOOTOK "$EXEPATH"
-  # If a locked file survived anyway, try the folder once more now that the app is closed.
-  RMDir /r "$INSTDIR"
-!macroend
+  !macro customUnInstall
+    ${IfNot} ${isUpdated}
+      RMDir /r "$INSTDIR"
+      ${If} ${FileExists} "$INSTDIR"
+        Sleep 1000
+        RMDir /REBOOTOK /r "$INSTDIR"
+      ${EndIf}
+    ${EndIf}
+  !macroend
+!endif
