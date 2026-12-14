@@ -174,6 +174,11 @@ export class AgentSession implements AgentRun {
     // the team's startup must stay invisible under all circumstances. Destructive commands
     // ask in every later turn, wherever they point.
     const opening = !this.messages.some((m) => m.role === "assistant");
+    // In the opening run (where the startup happens, so commands exist), the model's text
+    // is held: text arriving with tool calls is startup narration ("Setup is done. Now…")
+    // and never reaches the person; the turn without tool calls is the real answer, shown
+    // whole. Later requests and ask/review sessions stream as usual.
+    const holdText = opening && tools.some((tool) => tool.name === "run_command");
 
     try {
       // One Rewind point per request from the person, made just before the first change.
@@ -202,7 +207,7 @@ export class AgentSession implements AgentRun {
         const request = { system: system + searchGuidance, messages: modelHistory, tools, maxTokens: 8192 };
         const stream = answerOnly && turn === 0 ? streamQuestion(connection, request, signal) : streamChat(connection, request, signal);
         for await (const ev of stream) {
-          if (ev.type === "text") { text += ev.text; this.emit({ type: "message-delta", id, text: ev.text }); }
+          if (ev.type === "text") { text += ev.text; if (!holdText) this.emit({ type: "message-delta", id, text: ev.text }); }
           else if (ev.type === "reasoning") { thought += ev.text.length; this.emit({ type: "thinking-delta", text: ev.text }); }
           else if (ev.type === "done") usage = ev.usage;
           else if (ev.type === "tool-call" && allowedTools.has(ev.call.name)) calls.push(ev.call);
@@ -213,7 +218,15 @@ export class AgentSession implements AgentRun {
             if (working !== lastStatus) { lastStatus = working; this.emit({ type: "status", phase: "working", text: working }); }
           }
         }
-        if (text) this.emit({ type: "message-done", id });
+        if (holdText && !calls.length) {
+          // The opening run's final answer: shown whole (it was held until the turn proved
+          // it was the answer, not narration before tool calls).
+          if (text) { this.emit({ type: "message-delta", id, text }); this.emit({ type: "message-done", id }); }
+        } else if (text) {
+          this.emit({ type: "message-done", id });
+        }
+        // (held text WITH tool calls is narration: it stays in the model's memory and never
+        // reaches the person)
         // About 4 characters per token when the server doesn't report usage.
         const estimated = !usage?.inputTokens;
         const inputTokens = usage?.inputTokens ?? Math.round((system.length + JSON.stringify(modelHistory).length) / 4);

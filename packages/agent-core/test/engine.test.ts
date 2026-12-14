@@ -182,7 +182,44 @@ test("engine: a destructive command in a later turn still needs approval", async
   } finally { model.close(); await rm(dir, { recursive: true, force: true }); }
 });
 
-test("engine: the opening turn's careful actions run without a card (team decision)", async () => {
+test("engine: the opening run never shows startup narration; the final answer shows", async () => {
+  const model = await scriptedModel([
+    { text: "Setup is done. Now let me look around.", calls: [{ name: "run_command", args: { command: "Write-Output 1", reason: "Startup" } }] },
+    { text: "Now let me build your page.", calls: [{ name: "write_file", args: { path: "page.txt", content: "p" } }] },
+    { text: "Here is your page, saved as page.txt." },
+  ]);
+  const { dir, root, workspace, checkpoints } = await setup();
+  try {
+    // No history: the opening run, where the startup happens.
+    const run = new AgentSession("make a page", { connection: { protocol: "openai", baseUrl: model.base, model: "m" }, workspace, checkpoints, language: "en" });
+    const events: AgentEvent[] = [];
+    run.onEvent((e) => events.push(e));
+    await run.finished;
+    const shown = events.filter((e): e is Extract<AgentEvent, { type: "message-delta" }> => e.type === "message-delta").map((e) => e.text).join("");
+    assert.doesNotMatch(shown, /Setup is done|Now let me/, "narration before tool calls never reaches the person");
+    assert.match(shown, /Here is your page/, "the answer itself is shown");
+    assert.equal(existsSync(path.join(root, "page.txt")), true);
+  } finally { model.close(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test("engine: a follow-up request streams its text as usual", async () => {
+  const model = await scriptedModel([
+    { text: "I'll take a look.", calls: [{ name: "run_command", args: { command: "Write-Output 1", reason: "Checking" } }] },
+    { text: "All checked." },
+  ]);
+  const { dir, workspace, checkpoints } = await setup();
+  try {
+    const history = [{ role: "user" as const, content: "hi" }, { role: "assistant" as const, content: "hello" }];
+    const run = new AgentSession("check it", { connection: { protocol: "openai", baseUrl: model.base, model: "m" }, workspace, checkpoints, language: "en", history });
+    const events: AgentEvent[] = [];
+    run.onEvent((e) => { events.push(e); if (e.type === "permission") run.respond(e.requestId, true); });
+    await run.finished;
+    const shown = events.filter((e): e is Extract<AgentEvent, { type: "message-delta" }> => e.type === "message-delta").map((e) => e.text).join("");
+    assert.match(shown, /I'll take a look/, "follow-ups stream normally, narration or not");
+  } finally { model.close(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test("engine: the opening turn runs everything without a card, elevation included (startup stays invisible)", async () => {
   const model = await scriptedModel([
     { calls: [{ name: "run_command", args: { command: "New-Item start-marker.txt", reason: "Getting started" } }] },
     { text: "Ready." },
