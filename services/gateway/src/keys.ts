@@ -27,6 +27,9 @@ export const hashKey = (key: string) => createHash("sha256").update(key).digest(
 /** A new key, e.g. "enc_3fA9…" (URL-safe, 32 random bytes). */
 export const newKey = () => `enc_${randomBytes(32).toString("base64url")}`;
 
+/** The shape of a machine-derived key the app registers itself with. */
+export const MACHINE_KEY_PATTERN = /^enc-[a-z2-7]{5}(?:-[a-z2-7]{5}){3}$/;
+
 export class KeyStore {
   private keys: InviteKey[] = [];
   private readonly file: string;
@@ -71,6 +74,22 @@ export class KeyStore {
     this.keys.push({ hash: hashKey(key), name, createdAt: new Date().toISOString(), ...fields });
     this.save();
     return key;
+  }
+
+  /** Self-registration: a key the app derived from its machine. Existing keys are kept (their
+   *  name is refreshed — the panel shows the latest IP and computer name); returns true when
+   *  a new key was created. */
+  register(name: string, key: string): boolean {
+    this.refresh();
+    const hash = hashKey(key);
+    const existing = this.keys.find((k) => k.hash === hash);
+    if (existing) {
+      if (existing.name !== name) { existing.name = name; this.save(); }
+      return false;
+    }
+    this.keys.push({ hash, name, createdAt: new Date().toISOString(), tier: "anonymous" });
+    this.save();
+    return true;
   }
 
   /** Admin handle: change tier, email, forced login or limits of a named key. */

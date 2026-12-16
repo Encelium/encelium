@@ -22,6 +22,8 @@ export interface GatewayConfig {
   tiers: { anonymous: { perMinute: number; perDay: number }; signedIn: { perMinute: number; perDay: number } };
   /** When true, every key must be signed-in (tier "signedIn") before it can chat. */
   requireLogin: boolean;
+  /** When true, the app's first run can register its machine-derived key by itself. */
+  registrationEnabled: boolean;
   /** Folder with the prompt files (system-prefix.md, system-suffix.md). */
   promptsDir: string;
   /** Hashed invite keys. */
@@ -38,6 +40,7 @@ const DEFAULTS: GatewayConfig = {
   limits: { perMinute: 30, perDay: 500, maxTokens: 8192, maxBodyBytes: 12 * 1024 * 1024 },
   tiers: { anonymous: { perMinute: 30, perDay: 500 }, signedIn: { perMinute: 30, perDay: 1000 } },
   requireLogin: false,
+  registrationEnabled: true,
   promptsDir: "prompts",
   keysFile: "data/keys.json",
   usageFile: "data/usage.json",
@@ -60,6 +63,7 @@ export function loadConfig(file = process.env.GATEWAY_CONFIG ?? "config.json"): 
       signedIn: { ...DEFAULTS.tiers.signedIn, ...fromFile.tiers?.signedIn },
     },
     requireLogin: fromFile.requireLogin ?? DEFAULTS.requireLogin,
+    registrationEnabled: fromFile.registrationEnabled ?? DEFAULTS.registrationEnabled,
     models: fromFile.models?.length ? fromFile.models : DEFAULTS.models,
   };
   // Secrets and per-machine values from the environment win.

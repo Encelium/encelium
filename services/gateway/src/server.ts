@@ -6,7 +6,7 @@
 // the answer back, and logs one line per request (who, model, status, time, tokens; never content).
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { GatewayConfig } from "./config.ts";
-import { KeyStore, type InviteKey } from "./keys.ts";
+import { KeyStore, MACHINE_KEY_PATTERN, type InviteKey } from "./keys.ts";
 import { Limiter } from "./limits.ts";
 import { Prompts } from "./prompts.ts";
 import { authorizePanel, createPanel } from "./panel.ts";
@@ -38,6 +38,12 @@ async function readBody(req: IncomingMessage, max: number): Promise<string | nul
 }
 
 const bearer = (req: IncomingMessage) => String(req.headers.authorization ?? "").replace(/^Bearer\s+/i, "").trim();
+
+/** The address a request came from (behind Caddy: the first forwarded value). */
+const clientIp = (req: IncomingMessage) => {
+  const forwarded = String(req.headers["x-forwarded-for"] ?? "").split(",")[0]?.trim() ?? "";
+  return (forwarded || req.socket.remoteAddress || "unknown").replace(/^::ffff:/, "").slice(0, 45);
+};
 
 export function createGateway(config: GatewayConfig) {
   const keys = new KeyStore(config.keysFile);
@@ -182,6 +188,24 @@ export function createGateway(config: GatewayConfig) {
     const url = new URL(req.url ?? "/", "http://gateway");
     try {
       if (req.method === "GET" && url.pathname === "/health") return sendJson(res, 200, { ok: true, models: config.models.map((m) => m.id) });
+
+      // Self-registration: the app's first run derives a key from its machine and registers
+      // it here — nobody hands over an invite code. The panel name is the connecting IP and
+      // the computer name. Rate-limited per IP; can be closed with config.json any time.
+      if (req.method === "POST" && url.pathname === "/v1/register") {
+        if (!config.registrationEnabled) return sendError(res, 403, "registration_closed", "Registration is closed. Ask for an invite key.");
+        let body: Json;
+        try { body = JSON.parse((await readBody(req, 4096)) ?? ""); } catch { return sendError(res, 400, "invalid_request", "Send a JSON object."); }
+        const key = String(body.key ?? "");
+        if (!MACHINE_KEY_PATTERN.test(key)) return sendError(res, 400, "invalid_key", "This key doesn't look like a machine key.");
+        const ip = clientIp(req);
+        const limit = limiter.take(`reg:${ip}`, 5, 20);
+        if (!limit.ok) return sendJson(res, 429, { error: { code: "rate_limit_exceeded", message: "Too many registrations from this address. Try again later." } }, { "retry-after": String(limit.retryAfterSec) });
+        const host = String(body.host ?? "").replace(/[^\w .-]/g, "").trim().slice(0, 100) || "unknown";
+        const created = keys.register(`${ip} · ${host}`.slice(0, 150), key);
+        log({ register: true, ip, host, created });
+        return sendJson(res, 200, { ok: true, registered: created });
+      }
 
       if (["/panel", "/panel/api/state", "/panel/api/action"].includes(url.pathname)) {
         if (!authorizePanel(req, res, adminKey)) return;

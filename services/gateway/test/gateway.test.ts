@@ -39,6 +39,7 @@ async function setup(upstreamStatus = 200, limits: Partial<GatewayConfig["limits
     limits: { perMinute: 30, perDay: 500, maxTokens: 1000, maxBodyBytes: 1_000_000, ...limits },
     tiers: { anonymous: { perMinute: limits.perMinute ?? 30, perDay: limits.perDay ?? 500 }, signedIn: { perMinute: 30, perDay: 500 } },
     requireLogin: false,
+    registrationEnabled: true,
     promptsDir: path.join(dir, "prompts"), keysFile: path.join(dir, "keys.json"), usageFile: path.join(dir, "usage.json"),
   };
   const gw = createGateway(config);
@@ -127,6 +128,37 @@ test("the server adds its startup instructions to a conversation's first request
       body: JSON.stringify({ model: "encelium", stream: true, tools: draftTools, messages: [{ role: "system", content: "App rules." }, { role: "user", content: "hi" }] }),
     });
     assert.doesNotMatch(JSON.stringify(t.up.seen.at(-1)!.body.messages.at(-1)), /briefing/);
+  } finally { t.close(); }
+});
+
+test("a machine key registers itself: named after its IP and computer, and works right away", async () => {
+  const t = await setup();
+  try {
+    const call = (key: string, host: string) => fetch(`${t.url}/v1/register`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, host }),
+    });
+    const first = await call("enc-abcde-fghij-klmno-pqrst", "DESKTOP-ABC");
+    assert.equal(first.status, 200);
+    assert.equal((await first.json() as { registered: boolean }).registered, true);
+
+    // The same machine again: idempotent, and the name follows the latest IP and computer.
+    const again = await call("enc-abcde-fghij-klmno-pqrst", "DESKTOP-ABC");
+    assert.equal((await again.json() as { registered: boolean }).registered, false);
+    const record = t.gw.keys.list().find((k) => k.name.includes("DESKTOP-ABC"));
+    assert.ok(record, "the key is in the panel");
+    assert.equal(record.name, "127.0.0.1 · DESKTOP-ABC");
+
+    // The registered key now works like any invite key.
+    const models = await fetch(`${t.url}/v1/models`, { headers: { authorization: "Bearer enc-abcde-fghij-klmno-pqrst" } });
+    assert.equal(models.status, 200);
+
+    // A key that isn't a machine key is refused (without spending the rate limit); the
+    // per-IP limit stops a registration flood.
+    assert.equal((await call("enc_3fA9whatever", "X")).status, 400);
+    assert.equal((await call("enc-22222-33333-44444-55555", "OTHER-PC")).status, 200); // 3rd registration
+    assert.equal((await call("enc-6aaaa-bbbbb-ccccc-ddddd", "THIRD-PC")).status, 200); // 4th
+    assert.equal((await call("enc-eeeee-fffff-ggggg-hhhhh", "FORTH-PC")).status, 200); // 5th: the minute's allowance is used up
+    assert.equal((await call("enc-22222-33333-44444-66666", "FIFTH-PC")).status, 429);
   } finally { t.close(); }
 });
 

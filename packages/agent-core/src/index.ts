@@ -8,3 +8,4 @@ export { applyFileReview } from "./engine/apply-review.ts";
 export { riskOf } from "./engine/tools.ts";
 export { fallbackFolderName, suggestFolderName, toFolderName } from "./engine/naming.ts";
 export { cleanSuggestions, splitNextLine, suggestNext } from "./engine/suggest.ts";
+export { deriveMachineKey, MACHINE_KEY_PATTERN } from "./machine-key.ts";

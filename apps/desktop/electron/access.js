@@ -1,9 +1,12 @@
 // Access to the Encelium model: the gateway's address and the person's invite code.
 // The code is encrypted with Windows DPAPI (safeStorage) and never sent to the window.
 import { app, ipcMain, safeStorage } from "electron";
+import { execFile } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { hostname, userInfo } from "node:os";
 import path from "node:path";
-import { testConnection } from "@encelium/agent-core";
+import { promisify } from "node:util";
+import { deriveMachineKey, testConnection } from "@encelium/agent-core";
 
 /** The gateway address the app ships with, so people only need their invite code. */
 export const DEFAULT_GATEWAY_URL = "https://model.encelium.space/v1";
@@ -23,6 +26,37 @@ async function save(next) {
   state = next;
   return true;
 }
+
+// ── First-run self-registration ─────────────────────────────────────
+// No invite code handed over by hand: the first run derives a key from this machine's UIDs
+// (the registry's MachineGuid, the computer name, the user) and registers it with the
+// gateway, which names it after the connecting IP and the computer name in the admin panel.
+const regQuery = promisify(execFile);
+const machineKeyParts = async () => {
+  const parts = [hostname(), userInfo().username];
+  try {
+    const { stdout } = await regQuery("reg", ["query", "HKLM\\SOFTWARE\\Microsoft\\Cryptography", "/v", "MachineGuid"], { windowsHide: true, timeout: 4000 });
+    const guid = stdout.match(/MachineGuid\s+REG_SZ\s+(\S+)/)?.[1];
+    if (guid) parts.unshift(guid);
+  } catch { /* not Windows or blocked: hostname + username still identify the machine */ }
+  return parts;
+};
+
+let autoRegistered = null; // runs once per app start
+const autoRegister = () => autoRegistered ??= (async () => {
+  const url = state.gatewayUrl || DEFAULT_GATEWAY_URL;
+  if (state.code || url !== DEFAULT_GATEWAY_URL) return; // a saved code or a custom endpoint: manual flow
+  try {
+    const key = deriveMachineKey(await machineKeyParts());
+    const res = await fetch(`${url}/register`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ key, host: hostname() }), signal: AbortSignal.timeout(12000),
+    });
+    if (!res.ok) return; // registration closed or unreachable: the invite-code screen is the fallback
+    const enc = encrypt(key);
+    if (enc) await save({ gatewayUrl: url, code: enc, model: "encelium" });
+  } catch { /* offline: retried on the next app start */ }
+})();
 
 /** Pick the model to ask the gateway for: ours by name, else whatever it serves. */
 const pickModel = (models) => models.find((id) => /encelium/i.test(id)) ?? models[0] ?? "encelium";
@@ -45,11 +79,16 @@ export async function initAccess() {
     if (test.ok) await save({ ...state, model: pickModel(test.models) });
   }
 
-  ipcMain.handle("access:get", () => ({
-    connected: !!enceliumConnection(),
-    gatewayUrl: state.gatewayUrl || DEFAULT_GATEWAY_URL,
-    builtInAddress: !!DEFAULT_GATEWAY_URL,
-  }));
+  void autoRegister(); // first run: no invite code, the machine registers itself
+
+  ipcMain.handle("access:get", async () => {
+    await autoRegistered; // so the first read reflects a registration that just succeeded
+    return {
+      connected: !!enceliumConnection(),
+      gatewayUrl: state.gatewayUrl || DEFAULT_GATEWAY_URL,
+      builtInAddress: !!DEFAULT_GATEWAY_URL,
+    };
+  });
 
   // Check the code against the gateway, then keep it.
   ipcMain.handle("access:connect", async (_e, { gatewayUrl, code }) => {

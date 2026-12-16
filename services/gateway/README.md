@@ -7,6 +7,7 @@ app ──(invite key)──▶ gateway ──(server key)──▶ model server
 ```
 
 - **Invite keys.** Each beta tester gets their own key. Only a hash is stored (`data/keys.json`), so a leaked copy of the file can't be used.
+- **Self-registration.** The app's first run derives a key from its machine and registers it (`POST /v1/register`), named "IP · computer name" in the admin panel — no invite code handed over by hand. Rate-limited per IP; switch it off with `"registrationEnabled": false` in config.json.
 - **Fair use.** Requests per minute and per day, per key (defaults in `config.json`, or per key).
 - **Prompt system.** `prompts/system-prefix.md` and `prompts/system-suffix.md` are added around the app's own system prompt on every request. Edit them any time: the next request uses the new text, with no restart. The person's own words are never changed.
 - **Startup step.** `prompts/setup.md` holds optional startup instructions the server adds to a conversation's first request. Remove the file (or empty it) to turn them off. Server-only like the prompt files.
